@@ -16,6 +16,7 @@ export class Efectos {
       this.malla.setMatrixAt(i, this.m);
       this.malla.setColorAt(i, this.c);
     }
+    this.malla.visible = false;
     escena.add(this.malla);
 
     // Chispas: rayitas encendidas que se estiran hacia donde vuelan
@@ -25,7 +26,7 @@ export class Efectos {
     this.rayas.frustumCulled = this.rayas.visible = false;
     for (let i = 0; i < NCH; i++) this.rayas.setMatrixAt(i, this.m);
     this.vivas = this.chVivas = 0;
-    this.ligero = false; // en el teléfono salen menos
+    this._ligero = false;
     this.q = new THREE.Quaternion();
     this.d = new THREE.Vector3();
     this.eje = new THREE.Vector3(0, 0, 1);
@@ -38,10 +39,11 @@ export class Efectos {
     this.geoM = new THREE.BufferGeometry();
     this.posM = new Float32Array(this.nM * 18);
     this.geoM.setAttribute('position', new THREE.BufferAttribute(this.posM, 3).setUsage(THREE.DynamicDrawUsage));
-    const marcas = new THREE.Mesh(this.geoM, new THREE.MeshBasicMaterial({
+    this.geoM.setDrawRange(0, 0);
+    const marcas = this.marcas = new THREE.Mesh(this.geoM, new THREE.MeshBasicMaterial({
       color: 0x171413, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide,
     }));
-    marcas.frustumCulled = false;
+    marcas.frustumCulled = marcas.visible = false;
     escena.add(marcas);
 
     // Trazas de bala: cruces finas que duran un par de cuadros
@@ -56,6 +58,22 @@ export class Efectos {
       return { traza, boca, vida: 0 };
     });
     this.iB = 0;
+  }
+
+  /** En el teléfono hay menos partículas a la vez y menos rayas de caucho. */
+  get ligero() { return this._ligero; }
+  set ligero(si) {
+    if (si === this._ligero) return;
+    this._ligero = si;
+    this.max = this.malla.count = si ? 80 : this.p.length;
+    this.nM = si ? 200 : 500;
+    this.i = this.iM = 0;
+    for (const p of this.p) p.vida = 0;
+    this.m.makeScale(0, 0, 0);
+    for (let i = 0; i < this.p.length; i++) this.malla.setMatrixAt(i, this.m);
+    this.malla.instanceMatrix.needsUpdate = true;
+    this.geoM.setDrawRange(0, 0);
+    this.marcas.visible = false;
   }
 
   emitir(x, y, z, { vx = 0, vy = 0.8, vz = 0, tam = 0.3, crece = 1.5, vida = 0.8, color = 0xd8cfc4, caos = 0.6, gravedad = 0 } = {}) {
@@ -110,6 +128,8 @@ export class Efectos {
   marca(ax, az, bx, bz, y, ancho) {
     const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = (-dz / l) * ancho * 0.5, nz = (dx / l) * ancho * 0.5, o = this.iM * 18;
     this.posM.set([ax + nx, y, az + nz, ax - nx, y, az - nz, bx - nx, y, bz - nz, ax + nx, y, az + nz, bx - nx, y, bz - nz, bx + nx, y, bz + nz], o);
+    this.marcas.visible = true;
+    this.geoM.setDrawRange(0, Math.max(this.geoM.drawRange.count, (this.iM + 1) * 6));
     this.iM = (this.iM + 1) % this.nM;
     this.geoM.attributes.position.needsUpdate = true;
   }
@@ -117,6 +137,7 @@ export class Efectos {
   actualizar(dt) {
     for (const b of this.balas) if (b.vida > 0 && (b.vida -= dt) <= 0) b.traza.visible = b.boca.visible = false;
     this._volarChispas(dt);
+    this.malla.visible = !!this.vivas;
     if (!this.vivas) return; // sin nada en el aire no hay nada que mandar a la tarjeta
     this.vivas = 0;
     for (let i = 0; i < this.max; i++) {

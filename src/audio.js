@@ -13,6 +13,11 @@ export class Audio {
     this.rumbas = [];
     this.corneticas = [];
     this.reloj = 0;
+    this.pend = 0; // s desde el último ajuste de volúmenes y posiciones
+    this.vivos = 0; // sonidos sueltos sonando ahora
+    this.ligero = false; // en el teléfono, menos voces a la vez
+    this.salidas = [];
+    this.nSal = 0;
   }
 
   /** Llamar desde un gesto del usuario (los navegadores lo exigen). */
@@ -116,6 +121,23 @@ export class Audio {
     }));
   }
 
+  /** Al terminar un sonido suelto se desconecta todo lo que usó: Safari no siempre lo recoge solo. */
+  _soltar(fuente, ...nodos) {
+    this.vivos++;
+    fuente.onended = () => { this.vivos--; fuente.disconnect(); for (const n of nodos) n.disconnect(); };
+  }
+
+  /** ¿Cabe otro sonido? Con demasiados a la vez el teléfono chasquea; el que sobra no se nota. */
+  get lleno() { return this.vivos >= (this.ligero ? 44 : 120); }
+
+  /** Lleva un parámetro a `v` sin repetir órdenes: cada una queda anotada en la línea de tiempo del parámetro. */
+  _ir(p, v, k) {
+    const a = p.previo;
+    if (a !== undefined && Math.abs(v - a) <= Math.abs(a) * 0.012 && !(v === 0 && a !== 0)) return;
+    p.previo = v;
+    p.setTargetAtTime(v, this.ctx.currentTime, k);
+  }
+
   /** Toca una muestra local si la hay. Devuelve su duración, o 0 si no existe. */
   _muestra(grupo, nombre, dest, vol = 1) {
     const l = this.muestras[grupo][nombre];
@@ -123,6 +145,7 @@ export class Audio {
     const s = this.ctx.createBufferSource(), g = this._gan(vol);
     s.buffer = l[Math.floor(Math.random() * l.length)];
     s.connect(g).connect(dest);
+    this._soltar(s, g);
     s.start();
     return s.buffer.duration;
   }
@@ -201,6 +224,7 @@ export class Audio {
 
   // ───────── Efectos sueltos ─────────
   _golpeRuido(dest, t, dur, vol, tipo, frec) {
+    if (this.lleno) return;
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this._gan(0);
     s.buffer = this.ruido;
     f.type = tipo;
@@ -208,11 +232,13 @@ export class Audio {
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f).connect(g).connect(dest);
+    this._soltar(s, f, g);
     s.start(t, Math.random());
     s.stop(t + dur);
   }
 
   _tono(dest, t, dur, vol, tipo, f0, f1 = f0, ataque = 0.004) {
+    if (this.lleno) return;
     const o = this.ctx.createOscillator(), g = this._gan(0);
     o.type = tipo;
     o.frequency.setValueAtTime(f0, t);
@@ -221,15 +247,23 @@ export class Audio {
     g.gain.linearRampToValueAtTime(vol, t + ataque);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g).connect(dest);
+    this._soltar(o, g);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
 
-  _en(pos) { // salida posicional desechable
-    const p = this._pan(8, 1.4, 120);
-    this._ubicar(p, pos);
-    p.connect(this.afuera);
-    return p;
+  /** Salida posicional para un sonido suelto. Son unas pocas que se turnan; `eco` la manda también al rebote de la calle. */
+  _en(pos, eco = 0) {
+    const i = this.nSal = (this.nSal + 1) % (this.ligero ? 8 : 16);
+    let s = this.salidas[i];
+    if (!s) {
+      s = this.salidas[i] = { pan: this._pan(8, 1.4, 120), eco: this._gan(0) };
+      s.pan.connect(this.afuera);
+      s.pan.connect(s.eco).connect(this.calle);
+    }
+    s.eco.gain.value = eco;
+    this._ubicar(s.pan, pos);
+    return s.pan;
   }
 
   choque(pos, fuerza) {
@@ -246,8 +280,7 @@ export class Audio {
    */
   disparo(pos, fusil, mio = false) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, d = this._en(pos), v = fusil ? 1.25 : 1, eco = this._gan(mio ? 0.85 : 0.5);
-    d.connect(eco).connect(this.calle);
+    const t = this.ctx.currentTime, d = this._en(pos, mio ? 0.85 : this.ligero ? 0.25 : 0.5), v = fusil ? 1.25 : 1;
     if (this._muestra('armas', fusil ? 'fusil' : 'glock', d, 1.3)) return;
     if (!fusil) {
       const k = 0.94 + Math.random() * 0.12; // ningún tiro suena igual al otro
@@ -321,8 +354,8 @@ export class Audio {
 
   /** Mezcla el fondo según dónde está el jugador y qué hora es. Los cambios entran suaves, sin cortes. */
   _ambiente(dt, { jugador, J, adentro, ciclo, fiestas, gente, piso }) {
-    const t = this.ctx.currentTime, ir = (p, v, k = 0.5) => p.setTargetAtTime(v, t, k), casa = !!adentro, N = ciclo.noche;
-    const mar = clamp(1 - (J.z + 122) / 75, 0.03, 1), ola = 0.5 + 0.5 * Math.sin(t * 0.62) * Math.sin(t * 0.23 + 1), rumba = Math.max(0, ...fiestas.map((f) => (f.suena ? f.animo * clamp(1 - Math.hypot(J.x - f.pos.x, J.z - f.pos.z) / 26, 0, 1) : 0)));
+    const t = this.ctx.currentTime, ir = (p, v, k = 0.5) => this._ir(p, v, k), casa = !!adentro, N = ciclo.noche;
+    const mar = clamp(1 - (J.z + 122) / 75, 0.03, 1), ola = 0.5 + 0.5 * Math.sin(t * 0.62) * Math.sin(t * 0.23 + 1), rumba = fiestas.reduce((m, f) => (f.suena ? Math.max(m, f.animo * clamp(1 - Math.hypot(J.x - f.pos.x, J.z - f.pos.z) / 26, 0, 1)) : m), 0);
     this.zona = casa ? 'casa' : rumba > 0.25 ? 'rumba' : J.z < -108 ? 'malecon' : 'calle';
     ir(this.pared.frequency, casa ? 480 : 20000, casa ? 0.12 : 0.3);
     ir(this.afuera.gain, casa ? 0.5 : 1, 0.2);
@@ -374,12 +407,16 @@ export class Audio {
     this.reloj += dt;
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
-    const t = c.currentTime, J = jugador.pos, L = c.listener, fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+    // Los volúmenes ya entran suaves: ajustarlos 30 veces por segundo (20 en el teléfono) suena igual que en cada cuadro
+    if ((this.pend += dt) < (this.ligero ? 0.048 : 0.031)) return;
+    dt = this.pend;
+    this.pend = 0;
+    const J = jugador.pos, L = c.listener, fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     if (L.positionX) {
       L.positionX.value = J.x; L.positionY.value = 1.6; L.positionZ.value = J.z;
       L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz;
     } else { L.setPosition(J.x, 1.6, J.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
-    const ir = (p, v, k = 0.06) => p.setTargetAtTime(v, t, k);
+    const ir = (p, v, k = 0.06) => this._ir(p, v, k);
 
     const v = jugador.vehiculo;
     this.motor.seguir(v);
@@ -394,7 +431,10 @@ export class Audio {
       if (cerca[i]) this._ubicar(s.pan, cerca[i].v.pos);
     });
 
-    for (const r of [...this.rumbas, ...this.corneticas]) r.actualizar(J);
+    // Cada canción que suena es un MP3 descomprimiéndose: en el teléfono, solo las dos más cercanas
+    let a = Infinity, b = Infinity;
+    if (this.ligero) for (const l of [this.rumbas, this.corneticas]) for (const r of l) { const d = r.lejos(J); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    for (const l of [this.rumbas, this.corneticas]) for (const r of l) r.actualizar(J, !this.ligero || r.lejos(J) <= b);
   }
 
   /** Los dos vehículos ajenos más cercanos también se oyen; cada voz se queda con el suyo mientras siga cerca. */

@@ -9,7 +9,7 @@ const CONTROLES = [
   ['A pie', [['WASD', 'caminar'], ['Shift', 'correr'], ['Espacio', 'saltar o trepar'], ['C', 'agacharse (sigilo)'], ['V', 'saludar o celebrar'], ['E', 'acción (o clic)'], ['F', 'subir a moto o carro']]],
   ['Hierro', [['Q', 'sacar o guardar'], ['Clic', 'disparar'], ['Clic der.', 'apuntar'], ['R', 'recargar']]],
   ['Manejando', [['WASD', 'acelerar y girar'], ['Espacio', 'freno de mano'], ['Shift', 'caballito (KLR / DR)'], ['H', 'corneta'], ['R', 'provocar'], ['F', 'bajarse']]],
-  ['General', [['G', 'encargo'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['Tab', 'ocultar ayuda']]],
+  ['General', [['G', 'encargo'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ['Tab', 'ocultar ayuda']]],
 ];
 /** Botones de la pantalla: [tecla, código, texto, dónde ('pie' | 'manejo' | '' en ambos), dato que muestra]. */
 const BOTONES = [
@@ -53,7 +53,7 @@ export class UI {
       <div class="aire" role="img" aria-label="Aire para correr"><i></i></div>
       <canvas class="mini" width="360" height="360"></canvas>
       <div class="preso"><p></p><span></span><ul></ul></div>
-      <div class="sistema"><button type="button" data-que="pausa" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button type="button" data-que="completa" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button type="button" data-que="tocar" aria-label="Mostrar u ocultar los controles"><svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><circle cx="17" cy="9" r="2.5"/><circle cx="18" cy="17" r="1.5"/></svg></button></div>
+      <div class="sistema"><button type="button" data-que="pausa" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button type="button" data-que="completa" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button type="button" data-que="tocar" aria-label="Mostrar u ocultar los controles"><svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><circle cx="17" cy="9" r="2.5"/><circle cx="18" cy="17" r="1.5"/></svg></button><button type="button" data-que="graficos" class="graficos" aria-label="Cambiar la calidad gráfica"></button></div>
       <div class="telon"></div>
       <div class="portada">
         <h1>Santa Cruz</h1>
@@ -61,7 +61,8 @@ export class UI {
         <button type="button">Arrancar</button>
         <p class="nota">Usa teclado, ratón y audífonos</p>
         <div class="opciones">
-          <div class="calidad" role="group" aria-label="Calidad">${Object.entries(NIVELES).map(([k, n]) => `<button type="button" data-calidad="${k}">${n.nombre}</button>`).join('')}</div>
+          <p class="rotulo">Calidad gráfica (cambia al instante)</p>
+          <div class="calidad" role="group" aria-label="Calidad gráfica">${Object.entries(NIVELES).map(([k, n]) => `<button type="button" data-calidad="${k}">${n.nombre}</button>`).join('')}</div>
           <button type="button" class="tocar"></button>
           <button type="button" class="completa"></button>
           <button type="button" class="nueva" hidden>Partida nueva</button>
@@ -91,7 +92,8 @@ export class UI {
     this.plano.width = this.plano.height = MEDIO * 2 * ESCALA;
     mapa.dibujarPlano(this.plano.getContext('2d'), ESCALA, MEDIO);
     this.memo = {};
-    this.cadaMapa = 1; // cada cuántos cuadros se redibuja el minimapa
+    this.cadaMapa = 2; // cada cuántos cuadros se redibuja el minimapa
+    this.cadaPanel = 2; // y cada cuántos se revisan los textos y las barras
     this.cuadro = 0;
     this.boton = Object.fromEntries(BOTONES.map(([, c,, , dato], i) => [dato ?? c, this.el.botones.children[i]]));
     // Los botones hacen lo mismo que su tecla; no se quedan con el foco para que Espacio no los dispare
@@ -129,6 +131,7 @@ export class UI {
     for (const b of opciones.querySelectorAll('[data-calidad]')) b.setAttribute('aria-pressed', b.dataset.calidad === calidad);
     tocar.textContent = `Controles táctiles: ${tactil ? 'sí' : 'no'}`;
     c.hidden = sistema.children[1].hidden = completa === null;
+    sistema.lastElementChild.textContent = { movil: 'Fluido', normal: 'Normal', alto: 'Alto' }[calidad];
     c.textContent = completa ? 'Salir de pantalla completa' : 'Pantalla completa';
     sistema.classList.toggle('visible', tactil || aparato);
     nota.textContent = tactil ? 'Palanca a la izquierda, botones a la derecha. Desliza para mirar' : 'Usa teclado, ratón y audífonos';
@@ -178,6 +181,9 @@ export class UI {
     this._clase('medidor', 'bien', v >= a && v <= b);
   }
 
+  /** Escribe un estilo solo si cambió: en el teléfono cada escritura obliga a recomponer la página. */
+  _estilo(k, prop, v) { const m = `${k}:${prop}`; if (this.memo[m] !== v) { this.memo[m] = v; this.el[k].style[prop] = v; } }
+
   _clase(k, c, si) { const m = `${k}.${c}`; if (this.memo[m] !== si) { this.memo[m] = si; this.el[k].classList.toggle(c, si); } }
 
   /** Datos, encargo, mira y botones. */
@@ -197,7 +203,7 @@ export class UI {
     }
     this._texto('plata', `$${b.plata}`);
     this._texto('resT', progreso.rango);
-    e.resI.style.transform = `scaleX(${progreso.avance.toFixed(3)})`;
+    this._estilo('resI', 'transform', `scaleX(${progreso.avance.toFixed(3)})`);
     const L = [[b.mangos, 'mango'], [b.birras, 'birra'], [b.chispas, 'chispa'], [b.paquetes, 'paquete']].filter(([n]) => n).map(([n, s]) => `${n} ${s}${n > 1 ? 's' : ''}`);
     if (armas.tiene) L.push(`Glock ${armas.balas + armas.reserva}`);
     this._texto('lleva', L.join(' · '));
@@ -208,7 +214,7 @@ export class UI {
       this._texto('disT', { bien: 'Discreto', medio: 'Hay gente mirando', mal: 'Muy expuesto' }[nivel]);
       for (const k of ['bien', 'medio', 'mal']) this._clase('discrecion', k, k === nivel);
       this._clase('discrecion', 'trato', tratos.avance > 0);
-      e.disI.style.transform = `scaleX(${(tratos.avance || D).toFixed(3)})`;
+      this._estilo('disI', 'transform', `scaleX(${(tratos.avance || D).toFixed(2)})`);
     }
     this._texto('balas', armas.enMano ? `${armas.balas} / ${armas.reserva}` : '');
     this._clase('encargo', 'visible', !!t);
@@ -223,9 +229,9 @@ export class UI {
     this._clase('mira', 'visible', armas.enMano && !m);
     this._clase('mira', 'fina', J.apuntando);
     this._clase('aire', 'visible', !m && J.aire < 0.98);
-    e.aireI.style.transform = `scaleX(${J.aire.toFixed(3)})`;
+    this._estilo('aireI', 'transform', `scaleX(${J.aire.toFixed(2)})`);
     const E = J.efecto;
-    e.viaje.style.opacity = Math.min(0.85, Math.max(E.mareo * 0.8, E.chispa > 0 ? 0.55 : E.bajon > 0 ? 0.35 : 0)).toFixed(2);
+    this._estilo('viaje', 'opacity', Math.min(0.85, Math.max(E.mareo * 0.8, E.chispa > 0 ? 0.55 : E.bajon > 0 ? 0.35 : 0)).toFixed(2));
     this._clase('viaje', 'chispa', E.chispa > 0);
     this._clase('botones', 'manejando', m);
     this._clase('ayuda', 'manejando', m);
@@ -275,34 +281,40 @@ export class UI {
     this.alAvisar?.(tipo);
   }
 
+  /** datos.marcas es una función: los puntos del minimapa solo se juntan cuando toca dibujarlo. */
   actualizar(datos) {
-    const { jugador, policia, accion, camYaw, t, marcas = [] } = datos;
+    const q = this.cuadro++;
+    if (q % this.cadaPanel === 0) this._panel(datos);
+    if (q % this.cadaMapa === 0) this._minimapa(datos.jugador, datos.policia, datos.camYaw, datos.t, datos.marcas());
+  }
+
+  _panel(datos) {
+    const { jugador, policia, accion } = datos;
     this._extras(datos);
     const e = this.el, n = policia.estrellas, oculto = n > 0 && !policia.visto && policia.sinVer > 0.4;
-    e.estrellas.forEach((s, i) => s.classList.toggle('on', i < n));
-    e.cajaE.classList.toggle('perdiendo', oculto);
+    if (this.memo.nE !== n) { this.memo.nE = n; e.estrellas.forEach((s, i) => s.classList.toggle('on', i < n)); }
+    this._clase('cajaE', 'perdiendo', oculto);
     const S = n ? 0 : policia.sospecha;
-    e.escondite.classList.toggle('visible', oculto || S > 0.03);
-    e.escondite.classList.toggle('sospecha', S > 0.03);
-    e.barra.style.transform = `scaleX(${S > 0.03 ? S.toFixed(3) : Math.min(1, policia.sinVer / ESCONDITE)})`;
+    this._clase('escondite', 'visible', oculto || S > 0.03);
+    this._clase('escondite', 'sospecha', S > 0.03);
+    this._estilo('barra', 'transform', `scaleX(${(S > 0.03 ? S : Math.min(1, policia.sinVer / ESCONDITE)).toFixed(2)})`);
     this._texto('cuerpo', !n ? 'POLICARABOBO' : policia.visto ? 'EN PERSECUCIÓN - POLICARABOBO' : 'EN BÚSQUEDA - POLICARABOBO');
-    e.cuerpo.classList.toggle('activo', n > 0);
+    this._clase('cuerpo', 'activo', n > 0);
     this._texto('estado', !n ? (S <= 0.03 ? '' : policia.ojo > 0 ? 'Sospecha: te están mirando' : 'Sospecha') : policia.arresto > 0.15 ? (jugador.vehiculo ? '¡Arranca, que te bajan!' : this.segun('¡Suéltate! Dale a Espacio', '¡Suéltate! Dale a Saltar')) : oculto ? 'Escondido' : 'Te están viendo');
     if (n && !policia.visto && !oculto) this._texto('estado', 'Te están buscando');
     this._texto('accion', accion);
-    e.accion.classList.toggle('visible', !!accion);
-    e.vida.classList.toggle('visible', jugador.vida < 99.5 || n > 1);
-    e.vida.classList.toggle('baja', jugador.vida < 35);
-    e.vidaI.style.transform = `scaleX(${jugador.vida / 100})`;
-    e.sangre.style.opacity = Math.max(jugador.herida * 0.8, jugador.vida < 35 ? 0.3 : 0).toFixed(2);
+    this._clase('accion', 'visible', !!accion);
+    this._clase('vida', 'visible', jugador.vida < 99.5 || n > 1);
+    this._clase('vida', 'baja', jugador.vida < 35);
+    this._estilo('vidaI', 'transform', `scaleX(${(jugador.vida / 100).toFixed(2)})`);
+    this._estilo('sangre', 'opacity', Math.max(jugador.herida * 0.8, jugador.vida < 35 ? 0.3 : 0).toFixed(2));
     const v = jugador.vehiculo;
-    e.tablero.classList.toggle('visible', !!v);
+    this._clase('tablero', 'visible', !!v);
     if (v) {
       this._texto('nombre', v.nombre);
       this._texto('vel', String(Math.round(v.kmh)));
-      e.aguja.style.transform = `scaleX(${Math.min(1, v.rapidez / (v.esp.vmax * 1.14))})`;
+      this._estilo('aguja', 'transform', `scaleX(${Math.min(1, v.rapidez / (v.esp.vmax * 1.14)).toFixed(2)})`);
     }
-    if (this.cuadro++ % this.cadaMapa === 0) this._minimapa(jugador, policia, camYaw, t, marcas);
   }
 
   _minimapa(jugador, policia, yaw, t, marcas) {

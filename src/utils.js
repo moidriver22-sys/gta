@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -269,6 +270,50 @@ export const MAT = {
   luz: new THREE.MeshBasicMaterial({ vertexColors: true }),
   gente: new THREE.MeshLambertMaterial({ vertexColors: true }), // aparte: mezclar mallas con y sin huesos en un material obliga a revisarlo en cada cuadro
 };
+
+/**
+ * three manda los huesos a la tarjeta en cada cuadro, se muevan o no. Con `fijo`, solo cuando se marca `sucio`
+ * (y se queda sucio hasta que de verdad se dibuje). Sin tocarlo, se comporta como siempre.
+ */
+export function ahorrarHuesos(esqueleto) {
+  esqueleto.fijo = false;
+  esqueleto.sucio = true;
+  esqueleto.update = function () {
+    if (this.fijo && !this.sucio) return;
+    this.sucio = false;
+    THREE.Skeleton.prototype.update.call(this);
+  };
+}
+
+const NADA = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3)), IDENT = new THREE.Matrix4();
+const enSuSitio = (o) => { o.updateMatrix(); return !o.children.length && o.matrix.equals(IDENT); };
+
+/**
+ * Funde en una sola malla con huesos todas las piezas de `raiz` pintadas con MAT.color. Cada pieza sigue a su
+ * grupo, pero la tarjeta gráfica dibuja el vehículo entero de un golpe. giran: piezas que otro mueve (las ruedas).
+ */
+export function fundirPiezas(raiz, radio, giran = []) {
+  const piezas = [];
+  raiz.traverse((o) => { if (o.isMesh && o.material === MAT.color) piezas.push(o); });
+  if (piezas.length < 2) return null;
+  const huesos = [], geos = [];
+  piezas.forEach((o) => {
+    const suelto = !giran.includes(o) && enSuSitio(o), hueso = suelto ? o.parent : o;
+    let i = huesos.indexOf(hueso);
+    if (i < 0) i = huesos.push(hueso) - 1;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), n = g.attributes.position.count, cual = new Uint8Array(n * 4), peso = new Uint8Array(n * 4);
+    for (let k = 0; k < n; k++) { cual[k * 4] = i; peso[k * 4] = 255; }
+    geos.push(g.setAttribute('skinIndex', new THREE.BufferAttribute(cual, 4)).setAttribute('skinWeight', new THREE.BufferAttribute(peso, 4, true)));
+    if (suelto) o.removeFromParent(); else { o.geometry = NADA; o.layers.mask = 0; } // queda solo como hueso
+  });
+  const malla = new THREE.SkinnedMesh(mergeGeometries(geos), MAT.gente);
+  malla.castShadow = malla.receiveShadow = true;
+  malla.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), radio);
+  malla.bind(new THREE.Skeleton(huesos, huesos.map(() => IDENT)), IDENT);
+  ahorrarHuesos(malla.skeleton);
+  raiz.add(malla);
+  return malla;
+}
 
 /** Lo que está oculto no recalcula sus matrices (hay decenas de muñecos y carros lejos). */
 export function soloVisible(o) {

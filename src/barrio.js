@@ -184,7 +184,7 @@ export class Barrio {
     this.corneticas = audio.puestos = TERTULIAS.map(({ x, z, ritmos }) => ({ x, z, ritmos, animo: 1 }));
     for (const T of TERTULIAS) {
       const s = Math.sin(T.rumbo), k = Math.cos(T.rumbo), P = (a, b) => [T.x + a * k + b * s, T.z - a * s + b * k], y = alturaSuelo(T.x, T.z);
-      const [mx, mz] = P(0, 0.35);
+      const [mx, mz] = P(0, 0.35), aros = new Malla();
       m.cil(0.32, 0.32, 0.03, mx, y + 0.5, mz, 0xf2f1ec, 18).cil(0.03, 0.03, 0.5, mx, y + 0.25, mz, 0xd8d6cf, 8).cil(0.2, 0.2, 0.02, mx, y + 0.01, mz, 0xd8d6cf, 14);
       for (const [a, b] of [[0.12, 0.05], [-0.1, 0.12], [0.02, -0.15]]) m.cil(0.026, 0.026, 0.13, mx + a, y + 0.58, mz + b, 0x6b3d17, 9).cil(0.01, 0.024, 0.05, mx + a, y + 0.665, mz + b, 0x6b3d17, 9).cil(0.027, 0.027, 0.045, mx + a, y + 0.58, mz + b, 0xf4f1e8, 9);
       // Cornetica portátil: cilindro con tapas de colores y asa
@@ -192,11 +192,9 @@ export class Barrio {
       m.caja(0.4, 0.62, 0.34, cx, y + 0.31, cz, 0x17181b, { ry: T.rumbo }).tubo([cx - k * 0.14, y + 0.62, cz + s * 0.14], [cx - k * 0.14, y + 0.74, cz + s * 0.14], 0.012, 0.012, 0x2a2c30).tubo([cx + k * 0.14, y + 0.62, cz - s * 0.14], [cx + k * 0.14, y + 0.74, cz - s * 0.14], 0.012, 0.012, 0x2a2c30).tubo([cx - k * 0.14, y + 0.74, cz + s * 0.14], [cx + k * 0.14, y + 0.74, cz - s * 0.14], 0.014, 0.014, 0x2a2c30);
       for (const h of [0.17, 0.44]) {
         m.geo(new THREE.CylinderGeometry(0.12, 0.09, 0.03, 16), 0x3a3d43, cx + s * 0.175, y + h, cz + k * 0.175, Math.PI / 2, 0, -T.rumbo);
-        const l = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 5, 20), this.led);
-        l.position.set(cx + s * 0.185, y + h, cz + k * 0.185);
-        l.rotation.y = T.rumbo;
-        this.escena.add(l);
+        aros.geo(new THREE.TorusGeometry(0.13, 0.012, 5, 20), 0xffffff, cx + s * 0.185, y + h, cz + k * 0.185, 0, T.rumbo);
       }
+      this.escena.add(new THREE.Mesh(aros.construir(), this.led)); // los dos aros de luz, juntos
       for (const [i, a, b, g] of [[0, -1.0, 0.1, 0.45], [1, -0.05, -0.55, 0], [2, 0.85, 0.05, -0.4]]) {
         const [px, pz] = P(a, b), giro = T.rumbo + g, pj = vecino(r);
         silla(m, px, y, pz, giro, [0xf2f1ec, 0xb8402f, 0x2f6da8][i]);

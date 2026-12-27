@@ -149,20 +149,16 @@ export class Colisiones {
   /** Fracción (0..1) del segmento A→B hasta la primera pared; 1 si está despejado. */
   rayo(ax, ay, az, bx, by, bz, margen = 0) {
     let t = 1;
-    const dx = bx - ax, dy = by - ay, dz = bz - az;
-    for (const c of this.cajas) {
-      if (c.fino) continue;
-      let a = 0, b = t;
-      const eje = (o, d, lo, hi) => {
-        if (Math.abs(d) < 1e-7) return o >= lo && o <= hi;
-        let u = (lo - o) / d, v = (hi - o) / d;
-        if (u > v) [u, v] = [v, u];
-        a = Math.max(a, u);
-        b = Math.min(b, v);
-        return a <= b;
-      };
-      if (eje(ax, dx, c.x0 - margen, c.x1 + margen) && eje(az, dz, c.z0 - margen, c.z1 + margen)
-        && eje(ay, dy, -1, c.alto + margen)) t = a;
+    // Un eje casi quieto se empuja un pelo: así la división nunca da indeterminado
+    const dx = Math.abs(bx - ax) < 1e-7 ? 1e-7 : bx - ax, dy = Math.abs(by - ay) < 1e-7 ? 1e-7 : by - ay, dz = Math.abs(bz - az) < 1e-7 ? 1e-7 : bz - az;
+    const minX = Math.min(ax, bx) - margen, maxX = Math.max(ax, bx) + margen, minZ = Math.min(az, bz) - margen, maxZ = Math.max(az, bz) + margen;
+    const L = this.cajas;
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i];
+      if (c.fino || c.x1 < minX || c.x0 > maxX || c.z1 < minZ || c.z0 > maxZ) continue; // casi todas se descartan aquí
+      const x0 = (c.x0 - margen - ax) / dx, x1 = (c.x1 + margen - ax) / dx, z0 = (c.z0 - margen - az) / dz, z1 = (c.z1 + margen - az) / dz, y0 = (-1 - ay) / dy, y1 = (c.alto + margen - ay) / dy;
+      const a = Math.max(0, Math.min(x0, x1), Math.min(z0, z1), Math.min(y0, y1)), b = Math.min(t, Math.max(x0, x1), Math.max(z0, z1), Math.max(y0, y1));
+      if (a <= b) t = a;
     }
     return t;
   }
@@ -172,8 +168,11 @@ export class Colisiones {
 
 
 const enCalzada = (c, x, z) => x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && !(c.recorte && x < c.recorte.x1 && z > c.recorte.z0);
-export const calzadaEn = (x, z) => CALZADAS.find((c) => enCalzada(c, x, z));
-export const enCalle = (x, z) => CALZADAS.some((c) => enCalzada(c, x, z));
+export function calzadaEn(x, z) { // se pregunta por cada persona y carro en cada cuadro: sin crear nada
+  for (let i = 0; i < CALZADAS.length; i++) if (enCalzada(CALZADAS[i], x, z)) return CALZADAS[i];
+  return undefined;
+}
+export const enCalle = (x, z) => calzadaEn(x, z) !== undefined;
 
 /** Qué se pisa: 'asfalto', 'tierra', 'arena', 'pasto' o 'acera'. De esto depende el agarre de los cauchos. */
 export function superficieEn(x, z) {
@@ -185,9 +184,9 @@ export function superficieEn(x, z) {
 export function alturaSuelo(x, z) {
   if (z < -BORDE && z > -BORDE - 40) return enMuelle(x, z) ? Y0 : arena(z);
   if (!enCalle(x, z)) return Y0;
-  for (const [rx, rz, s, m] of REDUCTORES) {
-    const a = s === 'x' ? x - rx : z - rz, l = s === 'x' ? z - rz : x - rx;
-    if (Math.abs(a) < 0.8 && Math.abs(l) < m) return 0.17 * Math.cos((a / 0.8) * (Math.PI / 2));
+  for (let i = 0; i < REDUCTORES.length; i++) {
+    const q = REDUCTORES[i], ex = x - q[0], ez = z - q[1], aX = q[2] === 'x', a = aX ? ex : ez, l = aX ? ez : ex;
+    if (Math.abs(a) < 0.8 && Math.abs(l) < q[3]) return 0.17 * Math.cos((a / 0.8) * (Math.PI / 2));
   }
   return 0;
 }
@@ -925,7 +924,7 @@ export function crearMapa(escena) {
   const moverMar = crearMar(escena);
 
   return {
-    colisiones, faroles: o.faroles, puertas: o.puertas, mangos: o.mangos, brisa: o.brisa,
+    colisiones, faroles: o.faroles, puertas: o.puertas, mangos: o.mangos, brisa: o.brisa, mats: o.mats,
     /** Lo que ciclo.js mueve con la hora. */
     luz: { hemi, sol, dir, domo, boveda, nubes, disco, noche: o.mats.noche },
     /** Mueve el mar, el cielo y la ventana de sombras alrededor del jugador. */

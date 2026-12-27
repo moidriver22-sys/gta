@@ -61,6 +61,13 @@ export class Trafico {
     return [x, z, Math.atan2(dx, dz)];
   }
 
+  /** ¿Esto va delante y más cerca que lo ya visto? Lo anota en `this.f`, sin crear nada. */
+  _mide(x, z, ancho, r, o) {
+    const F = this.f, ex = x - F.x, ez = z - F.z, f = ex * F.s + ez * F.k;
+    if (f < 0.5 || f > F.ve || Math.abs(ex * F.k - ez * F.s) > ancho || f - r >= F.hueco) return;
+    F.hueco = f - r; F.quien = o;
+  }
+
   soltar(v) { v.trafico = null; this.lista = this.lista.filter((t) => t.v !== v); }
 
   /** Deja `n` de los que cumplen `cual`: quita los más lejanos, o devuelve cuántos faltan. `min`: a menos de eso no se quita ninguno. */
@@ -125,12 +132,18 @@ export class Trafico {
     return abre > 1.9 && contra && t.abre < 1.2 ? 0 : abre; // si viene alguien de frente, espera su turno
   }
 
-  actualizar(dt, mundo) {
+  actualizar(dtCuadro, mundo) {
     const { jugador, npcs, policia, armas } = mundo;
-    const sirenas = policia.estrellas > 0 ? policia.patrullas.filter((p) => !p.retira) : [];
     this.cuadro = (this.cuadro ?? 0) + 1;
+    const F = this.f ??= { x: 0, z: 0, s: 0, k: 0, ve: 0, hueco: 0, quien: null };
     for (const t of this.lista) {
-      const { v } = t, c = v.ctrl;
+      const { v } = t, c = v.ctrl, lejos = Math.abs(v.pos.x - jugador.pos.x) + Math.abs(v.pos.z - jugador.pos.z);
+      // El chofer lejano decide cada varios cuadros; mientras, su carro sigue rodando con lo último que decidió
+      const cada = lejos > 130 ? 4 : lejos > 70 ? 2 : 1;
+      t.debe = (t.debe ?? 0) + dtCuadro;
+      if ((this.cuadro + t.turno) % cada) continue;
+      const dt = t.debe;
+      t.debe = 0;
       const dx = Math.sign(t.b.x - t.a.x), dz = Math.sign(t.b.z - t.a.z), tramo = Math.abs(t.b.x - t.a.x) + Math.abs(t.b.z - t.a.z);
       const falta = (t.b.x - v.pos.x) * dx + (t.b.z - v.pos.z) * dz; // metros hasta el cruce
       t.susto -= dt; t.reclamo = (t.reclamo ?? 0) - dt;
@@ -141,12 +154,12 @@ export class Trafico {
         continue;
       }
       // Apunta unos metros adelante sobre su carril
-      const [cx, cz] = this._carril(t.a, t.b, 1), avance = Math.max(0, Math.max(4, falta - 7));
+      const cx = t.b.x - dz * CARRIL, cz = t.b.z + dx * CARRIL, avance = Math.max(0, Math.max(4, falta - 7));
       const px = cx - dx * avance, pz = cz - dz * avance;
-      const s = Math.sin(v.rumbo), k = Math.cos(v.rumbo), rap = v.rapidez, desfase = (this.cuadro + t.turno) % 8 === 0;
+      const s = Math.sin(v.rumbo), k = Math.cos(v.rumbo), rap = v.rapidez, desfase = (t.vez = (t.vez ?? t.turno) + cada) % 8 < cada;
       if (desfase) { // lo que cambia despacio se mira cada tantos cuadros
         t.rodeo = this._rodear(t, dx, dz, cx, cz);
-        t.pita = !t.ley && sirenas.some((p) => Math.hypot(p.v.pos.x - v.pos.x, p.v.pos.z - v.pos.z) < 30);
+        t.pita = !t.ley && policia.estrellas > 0 && policia.patrullas.some((p) => !p.retira && Math.hypot(p.v.pos.x - v.pos.x, p.v.pos.z - v.pos.z) < 30);
         t.piso = superficieEn(v.pos.x, v.pos.z) === 'tierra' ? 0.72 : 1;
         t.tope = REDUCTORES.some(([x, z]) => { const f = (x - v.pos.x) * s + (z - v.pos.z) * k; return f > -2 && f < 11 && Math.abs((x - v.pos.x) * k - (z - v.pos.z) * s) < 6; });
         if (armas.enMano && jugador.apuntando && !t.ley && t.susto <= 0) { // lo están apuntando
@@ -174,20 +187,17 @@ export class Trafico {
       }
 
       // Lo que lleva adelante: se le acerca suave, a su misma velocidad
-      const ve = 5 + rap * 1.5 + v.esp.largo / 2, ancho = v.esMoto ? 1.05 : 1.45;
-      let hueco = Infinity, lider = 0, quien = null;
-      const mide = (x, z, w, r, o) => {
-        const ex = x - v.pos.x, ez = z - v.pos.z, f = ex * s + ez * k;
-        if (f < 0.5 || f > ve || Math.abs(ex * k - ez * s) > w || f - r >= hueco) return;
-        hueco = f - r; quien = o;
-      };
+      const ancho = v.esMoto ? 1.05 : 1.45;
+      F.x = v.pos.x; F.z = v.pos.z; F.s = s; F.k = k; F.ve = 5 + rap * 1.5 + v.esp.largo / 2; F.hueco = Infinity; F.quien = null;
       for (const o of mundo.vehiculos.lista) {
         if (o === v || Math.abs(o.pos.x - v.pos.x) + Math.abs(o.pos.z - v.pos.z) > 30) continue;
         const so = Math.sin(o.rumbo), ko = Math.cos(o.rumbo);
-        for (const q of o.circulos) mide(o.pos.x + so * q, o.pos.z + ko * q, ancho, o.esp.radio, o);
+        for (const q of o.circulos) this._mide(o.pos.x + so * q, o.pos.z + ko * q, ancho, o.esp.radio, o);
       }
-      if (!jugador.enVehiculo) mide(jugador.pos.x, jugador.pos.z, ancho, 0.35, jugador);
-      for (const n of npcs.lista) if (Math.abs(n.pos.x - v.pos.x) + Math.abs(n.pos.z - v.pos.z) < 20) mide(n.pos.x, n.pos.z, ancho - 0.15, 0.35, n);
+      if (!jugador.enVehiculo && lejos < 40) this._mide(jugador.pos.x, jugador.pos.z, ancho, 0.35, jugador);
+      if (lejos < 150) for (const n of npcs.lista) if (Math.abs(n.pos.x - F.x) + Math.abs(n.pos.z - F.z) < 20) this._mide(n.pos.x, n.pos.z, ancho - 0.15, 0.35, n);
+      const { quien } = F;
+      let { hueco } = F, lider = 0;
       t.ignora -= dt;
       const carro = quien?.esp ? quien : null;
       if (quien && t.ignora <= 0) {

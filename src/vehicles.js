@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Malla, MAT, clamp, damp, letrero, soloVisible } from './utils.js';
+import { Malla, MAT, clamp, damp, fundirPiezas, letrero, soloVisible } from './utils.js';
+import { detras } from './vista.js';
 import { motoCalle, motoAlta, carroAveo, carroCorolla, autobus, camionAseo, bicicleta, NEGRO } from './modelos.js';
 import { alturaSuelo, superficieEn } from './map.js';
 
@@ -227,12 +228,13 @@ export class Vehiculo {
     this.gCab.add(this.gMod);
     this.gInc.add(this.gCab);
     this.grupo.add(this.gInc);
+    this.malla = fundirPiezas(this.grupo, e.largo / 2 + 1.2, p.ruedas.map(([m]) => m));
     const o = Math.max(0, e.largo / 2 - e.radio);
     this.circulos = this.esMoto ? [-o, o] : Array.from({ length: e.puntos ?? 3 }, (_, i, n = e.puntos ?? 3) => -o + (2 * o * i) / (n - 1));
     this.colocar();
   }
 
-  get rapidez() { return Math.hypot(this.vel.x, this.vel.z); }
+  get rapidez() { return Math.sqrt(this.vel.x * this.vel.x + this.vel.z * this.vel.z); }
   get kmh() { return this.rapidez * 3.6; }
   adelante() { return this.vel.x * Math.sin(this.rumbo) + this.vel.z * Math.cos(this.rumbo); }
 
@@ -280,9 +282,11 @@ export class Vehiculo {
       this.vel.set(0, 0, 0);
       this.inclina = this.esMoto ? 0.16 : 0; // apoyada en la pata
       const q = this.puesto ??= { x: NaN, z: NaN, rumbo: 0 }; // estacionado: solo se recoloca si lo empujaron
+      this.quieto = this.malla.skeleton.fijo = true;
       if (q.x !== this.pos.x || q.z !== this.pos.z || q.rumbo !== this.rumbo) { this.colocar(); q.x = this.pos.x; q.z = this.pos.z; q.rumbo = this.rumbo; }
       return;
     }
+    this.quieto = this.malla.skeleton.fijo = false;
     if (this.puesto) this.puesto.x = NaN;
     const nombre = this.enAire ? this.piso ?? 'asfalto' : superficieEn(this.pos.x, this.pos.z), P = PISOS[nombre], F = this.pisa ??= { agarre: 1, acel: 1, tope: 1, roce: 0 };
     this.piso = nombre;
@@ -376,7 +380,7 @@ export class Vehiculo {
       if (!bloq) m.rotation.x += ((libre ? vf * 0.8 : vf + (c.mano && c.gas > 0 ? 9 : 0)) / r) * dt;
     }
     for (const g of this.partes.giros) g.rotation.y = this.giro * 0.5 * (1 - 0.6 * clamp(rap / e.vmax, 0, 1));
-    this.colocar();
+    if (this.grupo.visible) this.colocar();
     this._motor(dt, vf);
     if (this.sube) this._subiendo(dt);
     this.jinete?.montar(dt, 0.12 + clamp(rap / e.vmax, 0, 1) * 0.3 - this.caballito * 0.35, this.modelo === 'bici' ? (this.pedal = (this.pedal ?? 0) + (c.gas > 0 ? Math.max(1.5, rap) : 0) * 1.6 * dt) : null);
@@ -445,6 +449,7 @@ export class Vehiculo {
   }
 
   colocar() {
+    this.malla.skeleton.sucio = true;
     this.grupo.position.set(this.pos.x, this.pos.y, this.pos.z);
     this.grupo.rotation.y = this.rumbo;
     this.gInc.rotation.z = this.inclina;
@@ -461,7 +466,9 @@ export class Vehiculo {
   /** Distancia de un punto a la carrocería (negativa si está adentro). */
   distancia(x, z) {
     const s = Math.sin(this.rumbo), k = Math.cos(this.rumbo);
-    return Math.min(...this.circulos.map((o) => Math.hypot(x - this.pos.x - s * o, z - this.pos.z - k * o))) - this.esp.radio;
+    let m = Infinity;
+    for (const o of this.circulos) { const dx = x - this.pos.x - s * o, dz = z - this.pos.z - k * o; m = Math.min(m, dx * dx + dz * dz); }
+    return Math.sqrt(m) - this.esp.radio;
   }
 }
 
@@ -501,6 +508,7 @@ export class Vehiculos {
     let mejor = null, dm = max;
     for (const v of this.lista) {
       if (v.conductor === 'policia' || v.conductor === 'jugador') continue;
+      if (Math.abs(v.pos.x - x) + Math.abs(v.pos.z - z) > 14) continue;
       const d = v.distancia(x, z);
       if (d < dm) { dm = d; mejor = v; }
     }
@@ -510,10 +518,18 @@ export class Vehiculos {
   libre(x, z, radio = 4) { return this.lista.every((v) => Math.hypot(v.pos.x - x, v.pos.z - z) > radio); }
 
   actualizar(dt, mundo) {
-    const J = mundo.jugador.pos;
-    for (const v of this.lista) { v.actualizar(dt, mundo); v.grupo.visible = Math.abs(v.pos.x - J.x) + Math.abs(v.pos.z - J.z) < this.ver; }
-    const L = this.lista;
-    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) this._par(L[i], L[j]);
+    const L = this.lista, n = L.length;
+    for (let i = 0; i < n; i++) L[i].actualizar(dt, mundo);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (!L[i].quieto || !L[j].quieto) this._par(L[i], L[j]); // dos estacionados no se chocan
+  }
+
+  /** Una vez por cuadro: solo se dibuja lo que está a la vista y no quedó a la espalda de la cámara. */
+  mostrar(foco) {
+    for (const v of this.lista) {
+      const si = v.conductor === 'jugador' || (Math.abs(v.pos.x - foco.x) + Math.abs(v.pos.z - foco.z) < this.ver && !detras(v.pos.x, v.pos.z, 14));
+      if (si && !v.grupo.visible) v.colocar(); // mientras no se veía rodaba sin mover el modelo
+      v.grupo.visible = si;
+    }
   }
 
   _par(a, b) {

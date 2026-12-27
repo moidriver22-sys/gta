@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Malla, MAT, damp, letrero, soloVisible, tono } from './utils.js';
+import { Malla, MAT, ahorrarHuesos, damp, letrero, soloVisible, tono } from './utils.js';
+import { esMovil } from './calidad.js';
+
+/** En el teléfono los cuerpos llevan menos caras: a ese tamaño se ven igual. */
+const CARAS = esMovil() ? 0.62 : 1;
 
 export const PIELES = [0x8d5a3b, 0xa86f49, 0xc58a5f, 0x6e432c, 0xd7a27a];
 export const CAMISAS = [0xe0ad3c, 0xb8402f, 0x2f7f8a, 0xf0e6d0, 0x3b4f8a, 0x6f9a4c, 0x222222, 0xd97b9a, 0xe8752e];
@@ -30,12 +34,14 @@ function fundir(pj) {
   malla.castShadow = malla.receiveShadow = true;
   malla.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.7);
   malla.bind(new THREE.Skeleton(huesos, huesos.map(() => QUIETO)), QUIETO);
+  ahorrarHuesos(malla.skeleton);
   pj.grupo.add(malla);
   return malla;
 }
 
 /** Volumen vertical redondeado. cortes: [y, medio ancho, medio fondo, z] de abajo hacia arriba. */
 function bulto(m, cortes, color, x = 0, n = 10, cuadrado = 0.8) {
+  n = Math.max(6, Math.round(n * CARAS));
   const p = ([y, w, d, z = 0], i) => {
     const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
     return [x + Math.sign(c) * Math.abs(c) ** cuadrado * w, y, z + Math.sign(s) * Math.abs(s) ** cuadrado * d];
@@ -49,6 +55,22 @@ function bulto(m, cortes, color, x = 0, n = 10, cuadrado = 0.8) {
   }
 }
 const claro = (c, f) => tono(c, f);
+
+/** Poses de los gestos cortos: solo se arma la que hace falta. f y onda van de 0 a 1; q es un vaivén rápido. */
+const GESTOS = {
+  celebrar: (f, onda, q) => [-0.05, -2.75 + q * 0.3, -2.75 - q * 0.3, -0.3, -0.3, -0.15, -0.15, 0.3, 0.3, 0.3, 0.12, Math.abs(q) * 0.2 - 0.02],
+  sacudir: (f, onda, q) => [-0.12, -2.7 + q * 0.35, -2.7 + q * 0.35, -0.2, -0.2, 0.1, -0.2, 0.1, 0.15, 0.05, 0.12, 0.02],
+  recoger: (f, onda, q) => [0.95 * onda, -1.1 * onda, -1.1 * onda, -0.1, -0.1, -0.95 * onda, -0.55 * onda, 1.35 * onda, 1.15 * onda, 0.08, 0.08, -0.24 * onda],
+  beber: (f, onda, q) => [-0.12 * onda, 0.05, -1.32 * onda, -0.15, -2.0 * onda, 0, 0, 0, 0, 0.09, 0.04, 0],
+  oler: (f, onda, q) => [0.2 * onda, 0, -1.25 * onda, -0.15, -2.2 * onda, 0, 0, 0, 0, 0.06, 0.04, 0],
+  lanzar: (f, onda, q) => (f < 0.45 ? [0.05, -2.3, -2.4, -1.1, -1.2, -0.4, -0.4, 0.8, 0.8, 0.02, 0.05, -0.12] : [-0.05, -2.8, -3.0, -0.1, -0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.16]),
+  patear: (f, onda, q) => (f < 0.35 ? [0.05, -0.7, 0.6, -0.5, -0.5, -0.1, 0.8, 0.15, 1.3, 0.3, 0.05, -0.02] : [-0.15, 0.6, -0.8, -0.5, -0.5, 0.1, -1.15, 0.1, 0.1, 0.35, 0.05, 0]),
+  entregar: (f, onda, q) => [0.08, 0, -1.3 * onda, -0.1, -0.35, 0, 0, 0, 0, 0.07, 0.03, 0],
+  salvar: (f, onda, q) => [0.45 * onda, -1.1, -1.2, -0.2, -0.3, -1.45 * onda, -0.9 * onda, 1.5 * onda, 1.3 * onda, 0.25, 0.12, 0.05],
+  rendirse: (f, onda, q) => [-0.04, -2.5, -2.5, -0.95, -0.95, 0, 0, 0.12, 0.12, 0.34, 0.05, -0.02],
+  saludar: (f, onda, q) => [0, 0, -2.5, -0.12, -0.5 + q * 0.4, 0, 0, 0, 0, 0.16, 0.03, 0],
+  recargar: (f, onda, q) => [0.1, -1.0, -1.0, -1.2 + q * 0.15, -0.9, 0, 0, 0.05, 0.05, -0.12, 0.05, 0],
+};
 
 /** Persona articulada (1,75 m, mira hacia +Z, origen en los pies). */
 export class Personaje {
@@ -141,29 +163,27 @@ export class Personaje {
 
   _ir(dt, v, k = 14) {
     // v: [torsoX, brazoIzqX, brazoDerX, codoIzq, codoDer, piernaIzq, piernaDer, rodillaIzq, rodillaDer, abrirBrazos, abrirPiernas, bajarCuerpo]
-    const p = (o, e, val) => { o.rotation[e] = damp(o.rotation[e], val, k, dt); };
-    p(this.torso, 'x', v[0]);
-    for (const i of [0, 1]) {
-      const s = i ? -1 : 1;
-      p(this.brazos[i], 'x', v[1 + i]);
-      p(this.antebrazos[i], 'x', v[3 + i]);
-      p(this.piernas[i], 'x', v[5 + i]);
-      p(this.pantorrillas[i], 'x', v[7 + i]);
-      p(this.brazos[i], 'z', s * v[9]);
-      p(this.piernas[i], 'z', s * v[10]);
+    // Cada articulación se escribe una sola vez: tocar un ángulo obliga a three a rehacer su giro completo
+    const f = 1 - Math.exp(-k * dt), va = (r, x, z) => { r.set(r.x + (x - r.x) * f, r.y, r.z + (z - r.z) * f); };
+    const T = this.torso.rotation, H = this.cabeza.rotation;
+    T.x += (v[0] - T.x) * f;
+    for (let i = 0; i < 2; i++) {
+      const s = i ? -1 : 1, A = this.antebrazos[i].rotation, Q = this.pantorrillas[i].rotation;
+      va(this.brazos[i].rotation, v[1 + i], s * v[9]);
+      va(this.piernas[i].rotation, v[5 + i], s * v[10]);
+      if (i) va(A, v[4], this.cruza ?? 0); else A.x += (v[3] - A.x) * f; // la derecha lleva la mano al centro de la cara
+      Q.x += (v[7 + i] - Q.x) * f;
     }
-    p(this.antebrazos[1], 'z', this.cruza ?? 0); // lleva la mano al centro de la cara
     this.cruza = 0;
-    this.cuerpo.position.y = damp(this.cuerpo.position.y, v[11], k, dt);
-    this.cabeza.rotation.x = damp(this.cabeza.rotation.x, -v[0] * 0.75, 9, dt);
-    this.cabeza.rotation.y = damp(this.cabeza.rotation.y, this.mira ?? 0, 7, dt);
+    this.cuerpo.position.y += (v[11] - this.cuerpo.position.y) * f;
+    H.set(damp(H.x, -v[0] * 0.75, 9, dt), damp(H.y, this.mira ?? 0, 7, dt), H.z);
   }
 
   /** Vuelve a la vertical sin saltos: así una pose se funde con la siguiente. */
   _erguir(dt, giro = 0, lado = 0) {
-    for (const e of ['x', 'y', 'z']) this.cuerpo.rotation[e] = damp(this.cuerpo.rotation[e], 0, 12, dt);
-    this.torso.rotation.y = damp(this.torso.rotation.y, giro, 12, dt);
-    this.torso.rotation.z = damp(this.torso.rotation.z, lado, 12, dt);
+    const C = this.cuerpo.rotation, T = this.torso.rotation, f = 1 - Math.exp(-12 * dt);
+    if (C.x || C.y || C.z) { const q = Math.abs(C.x) + Math.abs(C.y) + Math.abs(C.z) < 1e-4 ? 0 : 1 - f; C.set(C.x * q, C.y * q, C.z * q); }
+    T.set(T.x, T.y + (giro - T.y) * f, T.z + (lado - T.z) * f);
   }
 
   /** vel en m/s: 0 = parado, ~1.5 caminando, >5 corriendo. */
@@ -201,22 +221,9 @@ export class Personaje {
   gesto(dt, tipo, f) {
     const onda = Math.sin(f * Math.PI), q = Math.sin(f * Math.PI * 6);
     this._erguir(dt, 0, tipo === 'celebrar' ? q * 0.12 : 0);
-    const P = {
-      celebrar: [-0.05, -2.75 + q * 0.3, -2.75 - q * 0.3, -0.3, -0.3, -0.15, -0.15, 0.3, 0.3, 0.3, 0.12, Math.abs(q) * 0.2 - 0.02],
-      sacudir: [-0.12, -2.7 + q * 0.35, -2.7 + q * 0.35, -0.2, -0.2, 0.1, -0.2, 0.1, 0.15, 0.05, 0.12, 0.02],
-      recoger: [0.95 * onda, -1.1 * onda, -1.1 * onda, -0.1, -0.1, -0.95 * onda, -0.55 * onda, 1.35 * onda, 1.15 * onda, 0.08, 0.08, -0.24 * onda],
-      beber: [-0.12 * onda, 0.05, -1.32 * onda, -0.15, -2.0 * onda, 0, 0, 0, 0, 0.09, 0.04, 0],
-      oler: [0.2 * onda, 0, -1.25 * onda, -0.15, -2.2 * onda, 0, 0, 0, 0, 0.06, 0.04, 0],
-      lanzar: f < 0.45 ? [0.05, -2.3, -2.4, -1.1, -1.2, -0.4, -0.4, 0.8, 0.8, 0.02, 0.05, -0.12] : [-0.05, -2.8, -3.0, -0.1, -0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05, 0.16],
-      patear: f < 0.35 ? [0.05, -0.7, 0.6, -0.5, -0.5, -0.1, 0.8, 0.15, 1.3, 0.3, 0.05, -0.02] : [-0.15, 0.6, -0.8, -0.5, -0.5, 0.1, -1.15, 0.1, 0.1, 0.35, 0.05, 0],
-      entregar: [0.08, 0, -1.3 * onda, -0.1, -0.35, 0, 0, 0, 0, 0.07, 0.03, 0],
-      salvar: [0.45 * onda, -1.1, -1.2, -0.2, -0.3, -1.45 * onda, -0.9 * onda, 1.5 * onda, 1.3 * onda, 0.25, 0.12, 0.05],
-      rendirse: [-0.04, -2.5, -2.5, -0.95, -0.95, 0, 0, 0.12, 0.12, 0.34, 0.05, -0.02],
-      saludar: [0, 0, -2.5, -0.12, -0.5 + q * 0.4, 0, 0, 0, 0, 0.16, 0.03, 0],
-      recargar: [0.1, -1.0, -1.0, -1.2 + q * 0.15, -0.9, 0, 0, 0.05, 0.05, -0.12, 0.05, 0],
-    }[tipo];
+    const P = GESTOS[tipo](f, onda, q);
     if (tipo === 'beber' || tipo === 'oler') this.cruza = 0.75 * onda;
-    this._ir(dt, P, ['lanzar', 'patear', 'salvar'].includes(tipo) ? 20 : 12);
+    this._ir(dt, P, tipo === 'lanzar' || tipo === 'patear' || tipo === 'salvar' ? 20 : 12);
   }
 
   /** Sentado en una silla de 45 cm; de vez en cuando se toma un trago o gesticula. */

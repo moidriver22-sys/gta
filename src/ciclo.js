@@ -255,11 +255,12 @@ export class Ciclo {
         if (!v.conductor || v.modelo === 'bici' || i >= this.nFaros || Math.hypot(v.pos.x - foco.x, v.pos.z - foco.z) > 95) continue;
         const s = Math.sin(v.rumbo), c = Math.cos(v.rumbo), l = v.esp.largo / 2, w = v.esMoto ? 0 : v.esp.radio * 0.68, y = v.pos.y + (v.esMoto ? 0.95 : v.esp.alto ? 0.95 : 0.68);
         haces.setMatrixAt(i, m.makeRotationY(v.rumbo).setPosition(v.pos.x + s * l, v.pos.y + 0.045, v.pos.z + c * l));
-        [[l + 0.06, w], [l + 0.06, -w], [-l - 0.06, w], [-l - 0.06, -w]].forEach(([a, b], q) => {
-          const rojo = q > 1, frena = v.ctrl.gas < 0 || v.ctrl.mano;
+        const frena = v.ctrl.gas < 0 || v.ctrl.mano;
+        for (let q = 0; q < 4; q++) { // dos adelante, dos atrás
+          const rojo = q > 1, a = rojo ? -l - 0.06 : l + 0.06, b = q % 2 ? -w : w;
           P.setXYZ(i * 4 + q, v.pos.x + s * a + c * b, y + (rojo ? 0.05 : 0), v.pos.z + c * a - s * b);
           if (rojo) K.setXYZ(i * 4 + q, frena ? 1 : 0.4, 0.03, 0.02); else K.setXYZ(i * 4 + q, 1, 0.93, 0.78);
-        });
+        }
         const veloz = clamp((v.rapidez - 7) / 16, 0, 1);
         estelas.setMatrixAt(i, m.makeRotationY(v.rumbo).scale(_v.set(v.esMoto ? 0.22 : w * 2.3, 1, 0.01 + veloz * 5.5)).setPosition(v.pos.x - s * (l + 0.05), y, v.pos.z - c * (l + 0.05)));
         if (v.conductor === 'jugador') {
@@ -270,11 +271,9 @@ export class Ciclo {
         i++;
       }
     }
-    for (let k = i; k < this.nFaros; k++) {
-      haces.setMatrixAt(k, m.makeScale(0, 0, 0));
-      estelas.setMatrixAt(k, m);
-      for (let q = 0; q < 4; q++) P.setXYZ(k * 4 + q, 0, -50, 0);
-    }
+    haces.count = estelas.count = i;
+    brillos.geometry.setDrawRange(0, i * 4);
+    if (!i) return; // de día no hay nada que mandar a la tarjeta
     haces.instanceMatrix.needsUpdate = estelas.instanceMatrix.needsUpdate = P.needsUpdate = K.needsUpdate = true;
   }
 }

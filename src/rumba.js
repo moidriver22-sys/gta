@@ -206,11 +206,15 @@ export class Rumba {
   /** Compás en negras, para luces y bailarines. */
   pulso() { return Math.max(0, (this.audio.ctx.currentTime - this.inicio) / (this.semi * 4)); }
 
-  actualizar(J) {
-    const t = this.audio.ctx.currentTime, d = Math.hypot(J.x - this.fiesta.pos.x, J.z - this.fiesta.pos.z), animo = this.fiesta.animo ?? 1, cerca = d < this.oir && animo > 0;
+  /** Qué tan lejos está, contado en su propio alcance; la que está callada no compite. */
+  lejos(J) { return (this.fiesta.animo ?? 1) > 0 ? Math.hypot(J.x - this.fiesta.pos.x, J.z - this.fiesta.pos.z) / this.oir : 99; }
+
+  /** turno: si es de las que pueden sonar ahora. */
+  actualizar(J, turno = true) {
+    const t = this.audio.ctx.currentTime, d = Math.hypot(J.x - this.fiesta.pos.x, J.z - this.fiesta.pos.z), animo = this.fiesta.animo ?? 1, cerca = turno && d < this.oir && animo > 0;
     const nivel = animo <= 0 ? 0 : (0.4 + 0.6 * animo) * (this.fiesta.susto > 0 ? 0.06 : 1); // de mañana bajito; tras un peo, casi callada
-    this.filtro.frequency.setTargetAtTime(260 + 15000 * clamp(1 - d / (this.oir * 0.457), 0, 1) ** 2, t, 0.15);
-    this.bus.gain.setTargetAtTime(this.volumen * this.agache * nivel * clamp((this.oir - d) / (this.oir * 0.43), 0, 1), t, 0.2);
+    this.audio._ir(this.filtro.frequency, 260 + 15000 * clamp(1 - d / (this.oir * 0.457), 0, 1) ** 2, 0.15);
+    this.audio._ir(this.bus.gain, turno ? this.volumen * this.agache * nivel * clamp((this.oir - d) / (this.oir * 0.43), 0, 1) : 0, 0.2);
     if (this.elemento) {
       if (cerca && this.elemento.paused && !this.elemento.error) this.elemento.play().catch(() => {});
       else if (!cerca && !this.elemento.paused) this.elemento.pause();

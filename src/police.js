@@ -219,7 +219,8 @@ export class Policia {
     const { trafico, jugador } = mundo;
     if (this.estrellas > 0) {
       this.calma = 0;
-      for (const { v } of trafico.lista.filter((t) => ES_POLI(t.v))) {
+      for (const { v } of trafico.lista) {
+        if (!ES_POLI(v)) continue;
         const van = this.patrullas.filter((p) => p.modelo === v.modelo && !p.retira).length;
         if (van >= UNIDADES[v.modelo][this.estrellas] || Math.hypot(v.pos.x - jugador.pos.x, v.pos.z - jugador.pos.z) > 70) continue;
         trafico.soltar(v);
@@ -302,7 +303,8 @@ export class Policia {
 
     // ¿Quién te está viendo? (5 veces por segundo)
     this.reloj -= dt;
-    if (this.reloj <= 0) {
+    const tic = this.reloj <= 0;
+    if (tic) {
       this.reloj = 0.2;
       this.visto = false;
       for (const p of this.patrullas) {
@@ -338,7 +340,7 @@ export class Policia {
 
     // Cuántas patrullas y motos hay en la calle
     this.espera -= dt;
-    for (const [modelo, cuantas] of Object.entries(UNIDADES)) {
+    if (tic) for (const [modelo, cuantas] of Object.entries(UNIDADES)) {
       const quiero = cuantas[this.estrellas], mias = this.patrullas.filter((p) => p.modelo === modelo), activas = mias.filter((p) => !p.retira);
       if (activas.length > quiero) activas.sort((a, b) => b.d - a.d)[0].retira = true;
       if (this.espera > 0) continue;

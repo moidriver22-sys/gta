@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Malla, MAT, letrero } from './utils.js';
 import { LUGARES } from './map.js';
 import { ponerTrago } from './characters.js';
@@ -29,6 +28,10 @@ export const RUMBAS = [
   { id: 'licoreria', nombre: 'La rumba de la licorería', letrero: 'SALSA EN LA AVENIDA', lugar: LUGARES.licoreria, giro: Math.PI / 2, genero: 'salsa_y_calle', ritmos: ['salsa', 'tropical'], gente: 8, luces: 1 },
 ];
 
+const _m = new THREE.Matrix4(), _c = new THREE.Color(), _e = new THREE.Euler();
+
+const MAT_CONO = MAT.color.clone(); // aparte: compartir material entre mallas sueltas e instancias obliga a revisarlo en cada cuadro
+
 /** Una rumba: miniteca, luces al ritmo y gente bailando. */
 export class Fiesta {
   constructor(escena, colisiones, npcs, { id, nombre, letrero: rotulo, lugar, giro, genero, ritmos, gente: cuantos = 13, luces = 3 }) {
@@ -46,6 +49,7 @@ export class Fiesta {
     const m = new Malla();
     // Dos torres de cornetas; los conos van aparte para que golpeen con el bajo
     this.conos = [];
+    let conoGeo = null;
     for (const s of [-1, 1]) {
       const cx = s * 3.3, cz = -3.2;
       m.caja(1.7, 1.5, 1.2, cx, Y + 0.75, cz, 0x1c1a1d).caja(1.7, 1.5, 1.2, cx, Y + 2.27, cz, 0x242126);
@@ -57,10 +61,8 @@ export class Fiesta {
         c.cil(0.62, 0.62, 0.06, 0, 0, 0, 0xb9b2bd, 14, Math.PI / 2);
         c.cil(0.55, 0.22, 0.12, 0, 0, 0.02, 0x2f2b33, 14, Math.PI / 2);
         c.geo(new THREE.IcosahedronGeometry(0.17, 1), 0xe0ad3c, 0, 0, 0.05);
-        const cono = c.malla(MAT.color, false);
-        cono.position.set(cx, Y + y, cz + 0.62);
-        g.add(cono);
-        this.conos.push(cono);
+        conoGeo ??= c.construir();
+        this.conos.push([cx, Y + y, cz + 0.62]);
       }
       m.barra([s * 4.6, 0, -3.4], [s * 4.6, 5, -3.4], 0.12, 0xaeb3b5);
     }
@@ -89,26 +91,21 @@ export class Fiesta {
     aviso.position.set(3.6, Y + 0.25, 0.885);
     g.add(aviso);
 
-    // Focos con haz: cada uno con su material para encenderlo al compás
-    this.focos = [];
-    for (let i = 0; i < 6; i++) {
-      const col = new THREE.Color(COLORES[i % 5]);
-      const foco = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.35), new THREE.MeshBasicMaterial({ color: col }));
-      const haz = new THREE.Mesh(
-        new THREE.ConeGeometry(1.1, 6.4, 10, 1, true).translate(0, -3.2, 0),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
-      );
-      const p = new THREE.Group();
-      p.position.set(-3.75 + i * 1.5, 4.7, -3.3);
-      p.add(foco, haz);
-      g.add(p);
-      this.focos.push({ p, foco, haz, col, i });
-    }
+    // Conos, focos, haces y bombillitos van en instancias: cuatro llamadas de dibujo en vez de veintiuna
+    const varias = (geo, mat, n) => {
+      const q = new THREE.InstancedMesh(geo, mat, n);
+      q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 3, 0), 10);
+      for (let i = 0; i < n; i++) { q.setMatrixAt(i, _m.identity()); if (mat !== MAT_CONO) q.setColorAt(i, _c.set(0xffffff)); }
+      g.add(q);
+      return q;
+    };
+    this.mConos = varias(conoGeo, MAT_CONO, this.conos.length);
+    this.colores = COLORES.map((c) => new THREE.Color(c));
+    this.mFocos = varias(new THREE.BoxGeometry(0.42, 0.42, 0.35), new THREE.MeshBasicMaterial(), 6);
+    this.mHaces = varias(new THREE.ConeGeometry(1.1, 6.4, 10, 1, true).translate(0, -3.2, 0), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }), 6);
     // Bombillitos de colores
-    this.bombillos = [];
-    const geo = new THREE.IcosahedronGeometry(0.1, 0), linea = [], porColor = COLORES.map(() => []);
-    const mats = COLORES.map((c) => new THREE.MeshBasicMaterial({ color: c }));
-    this.matsBomb = mats.map((mat, i) => ({ mat, col: new THREE.Color(COLORES[i]) }));
+    const linea = [], sitios = [];
+    this.cualColor = [];
     const P = [[-4.6, 4.9, -3.4], [-4.4, 4, 3.8], [4.4, 4, 3.8], [4.6, 4.9, -3.4], [-4.4, 4, 3.8]];
     for (let k = 0; k < 4; k++) {
       let ant = null;
@@ -118,10 +115,12 @@ export class Fiesta {
         if (ant) linea.push(...ant, ...q);
         ant = q;
         if (i % 12 === 0) continue;
-        porColor[(i + k) % 5].push(geo.clone().translate(q[0], q[1] - 0.1, q[2]));
+        sitios.push([q[0], q[1] - 0.1, q[2]]);
+        this.cualColor.push((i + k) % 5);
       }
     }
-    porColor.forEach((l, i) => g.add(new THREE.Mesh(mergeGeometries(l), mats[i]))); // una malla por color
+    this.mBomb = varias(new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial(), sitios.length);
+    sitios.forEach(([a, b, c], i) => this.mBomb.setMatrixAt(i, _m.makeTranslation(a, b, c)));
     const lg = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(linea, 3));
     g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x221c22 })));
     this.luces = [[-2.5, 0], [2.5, 1.5], [0, 3]].slice(0, luces).map(([a, b], i) => {
@@ -184,16 +183,28 @@ export class Fiesta {
     const suena = this.suena ? 1 : 0, brillo = (0.4 + noche * 0.85) * (0.35 + this.animo * 0.65) * (this.animo > 0 ? 1 : 0);
     const pulso = this.compas;
     const f = pulso % 1, golpe = Math.exp(-f * 5) * suena, n = Math.floor(pulso);
-    for (const c of this.conos) c.scale.setScalar(1 + golpe * 0.09);
-    for (const { p, foco, haz, col, i } of this.focos) {
-      haz.visible = this.animo > 0;
-      const on = this.animo <= 0 ? 0 : !suena ? 0.5 : (n + i) % 3 !== 0 ? 1 : 0.12;
-      foco.material.color.copy(col).multiplyScalar(0.25 + on * 0.75);
-      haz.material.opacity = on * (0.07 + golpe * 0.16) * (0.6 + noche * 1.1);
-      p.rotation.x = -0.75 + Math.sin(pulso * 0.8 + i) * 0.25;
-      p.rotation.z = Math.sin(pulso * 0.55 + i * 1.3) * 0.5;
+    const col = this.colores, viva = this.animo > 0, es = 1 + golpe * 0.09;
+    if (es !== this.esAntes) {
+      this.esAntes = es;
+      for (let i = 0; i < this.conos.length; i++) { const c = this.conos[i]; this.mConos.setMatrixAt(i, _m.makeScale(es, es, es).setPosition(c[0], c[1], c[2])); }
+      this.mConos.instanceMatrix.needsUpdate = true;
     }
-    this.matsBomb.forEach(({ mat, col }, i) => mat.color.copy(col).multiplyScalar(this.animo <= 0 ? 0.12 + noche * 0.3 : (n + i) % 2 ? 1 : 0.35));
-    this.luces.forEach((l, i) => { l.color.setHex(COLORES[(n + i * 2) % 5]); l.intensity = (22 + golpe * 60) * brillo; });
+    this.mHaces.visible = viva;
+    for (let i = 0; i < 6; i++) {
+      const on = !viva ? 0 : !suena ? 0.5 : (n + i) % 3 !== 0 ? 1 : 0.12;
+      _m.makeRotationFromEuler(_e.set(-0.75 + Math.sin(pulso * 0.8 + i) * 0.25, 0, Math.sin(pulso * 0.55 + i * 1.3) * 0.5)).setPosition(-3.75 + i * 1.5, 4.7, -3.3);
+      this.mFocos.setMatrixAt(i, _m);
+      this.mHaces.setMatrixAt(i, _m);
+      this.mFocos.setColorAt(i, _c.copy(col[i % 5]).multiplyScalar(0.25 + on * 0.75));
+      this.mHaces.setColorAt(i, _c.copy(col[i % 5]).multiplyScalar((on * (0.07 + golpe * 0.16) * (0.6 + noche * 1.1)) ** 2.2)); // 2.2: la mezcla se hace ya con el color final
+    }
+    this.mFocos.instanceMatrix.needsUpdate = this.mFocos.instanceColor.needsUpdate = this.mHaces.instanceMatrix.needsUpdate = this.mHaces.instanceColor.needsUpdate = true;
+    const brilla = viva ? n % 2 : 2 + Math.round(noche * 20); // los bombillitos solo cambian con el compás
+    if (brilla !== this.brillaAntes) {
+      this.brillaAntes = brilla;
+      for (let i = 0; i < this.cualColor.length; i++) { const k = this.cualColor[i]; this.mBomb.setColorAt(i, _c.copy(col[k]).multiplyScalar(!viva ? 0.12 + noche * 0.3 : (n + k) % 2 ? 1 : 0.35)); }
+      this.mBomb.instanceColor.needsUpdate = true;
+    }
+    for (let i = 0; i < this.luces.length; i++) { const l = this.luces[i]; if (!l.visible) continue; l.color.copy(col[(n + i * 2) % 5]); l.intensity = (22 + golpe * 60) * brillo; }
   }
 }

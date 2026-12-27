@@ -20,7 +20,7 @@ import { Interiores } from './interiores.js';
 import { Barrio } from './barrio.js';
 import { Juegos } from './cancha.js';
 import { Voces } from './voces.js';
-import { Calidad, calidadInicial, esMovil, esTactil } from './calidad.js';
+import { Calidad, NIVELES, esMovil, esTactil } from './calidad.js';
 import { Acciones } from './acciones.js';
 import { Tactil } from './tactil.js';
 import { Pantalla } from './pantalla.js';
@@ -30,9 +30,13 @@ import { Rutina } from './rutina.js';
 import { Ambiente } from './ambiente.js';
 import { Mandados } from './mandados.js';
 import { Progreso } from './progreso.js';
+import { Recorte } from './recorte.js';
+import { Sombras } from './sombras.js';
+import { mirarDesde } from './vista.js';
 
 const lienzo = document.getElementById('juego');
-const render = new THREE.WebGLRenderer({ canvas: lienzo, antialias: calidadInicial() !== 'movil', powerPreference: 'high-performance' });
+// El suavizado va siempre: con la nitidez en 1.0 hace falta, y en la tarjeta de un teléfono cuesta mucho menos que subir la resolución
+const render = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
 render.shadowMap.enabled = true;
 render.shadowMap.type = THREE.PCFShadowMap;
 render.toneMapping = THREE.ACESFilmicToneMapping;
@@ -103,7 +107,7 @@ function saludar() {
   return true;
 }
 /** Lo que se hace con E: cada sistema dice qué ofrece donde está parado el jugador, y gana lo más cercano. */
-let opcion = null; // la de este momento; se busca una vez por cuadro
+let opcion = null; // la de este momento; se busca unas 20 veces por segundo, y siempre al apretar E
 /** Con un panel abierto (cartas o puesto), el teclado es del panel. */
 const ocupado = () => juegos.jugandoCartas || !!puestos.abierto;
 const conOpciones = [encargos, mandados, puestos, tratos, juegos, interiores, contactos, mangos, armas, ...fiestas];
@@ -117,7 +121,8 @@ function buscarOpcion() {
 let estado = 'inicio'; // inicio | jugando | pausa | fin. Va antes de Pantalla: en vertical, esta pide pausa al crearse
 
 // ───────── Teléfono: calidad, controles táctiles y pantalla ─────────
-const calidad = new Calidad({ render, camara, escena, mapa, npcs, trafico, barrio, vehiculos, fiestas, ciclo, ui, jugador, policia, audio, ambiente, efectos });
+const recorte = new Recorte(escena), sombras = new Sombras(escena);
+const calidad = new Calidad({ recorte, sombras, render, camara, escena, mapa, npcs, trafico, barrio, vehiculos, fiestas, ciclo, ui, jugador, policia, audio, ambiente, efectos });
 const rutina = new Rutina({ ciclo, npcs, fiestas, trafico, barrio, puestos, mandados, ui });
 const acciones = new Acciones({ entrada, mapa, contactos, mangos, interiores, juegos, fiestas, puestos, tratos, mandados }, mundo);
 const tactil = new Tactil(ui.raiz, entrada, acciones);
@@ -125,12 +130,20 @@ const pantalla = new Pantalla(ui.raiz, () => tactil.activo || esTactil(), () => 
 const mostrarOpciones = () => ui.opciones({ calidad: calidad.nivel, tactil: tactil.activo, completa: pantalla.sePuede ? pantalla.completa : null, aparato: esMovil() });
 const ponerTactil = (si) => { tactil.mostrar(si); mostrarOpciones(); };
 ui.conectar({
-  calidad: (n) => { calidad.poner(n); mostrarOpciones(); },
+  calidad: (n) => ponerCalidad(n),
+  graficos: () => rotarCalidad(),
   tocar: () => ponerTactil(!tactil.activo),
   completa: () => pantalla.alternar(),
   pausa: () => pausar(),
   nueva: () => progreso.empezarDeCero(),
 });
+function ponerCalidad(n) { calidad.poner(n); vehiculos.mostrar(visible().pos); mostrarOpciones(); }
+/** El botón de la pantalla (o la P) pasa a la siguiente calidad sin pausar. */
+function rotarCalidad() {
+  const l = Object.keys(NIVELES), n = l[(l.indexOf(calidad.nivel) + 1) % l.length];
+  ponerCalidad(n);
+  ui.aviso(`Calidad: ${NIVELES[n].nombre}`);
+}
 ui.partida(progreso);
 pantalla.alCambiar(mostrarOpciones);
 ponerTactil(esTactil());
@@ -218,16 +231,25 @@ function anunciarRumba() {
 let t = 0;
 let previo = performance.now();
 let tuvoPuntero = false;
+let sinGente = 0; // s que la gente lleva sin actualizarse dentro de un cuadro
 
-function paso(dt) {
+/**
+ * Un paso de física. Con pocos cuadros por segundo se dan varios por cuadro, pero solo de lo que puede atravesar
+ * paredes (jugador y vehículos); lo que piensan choferes, policías y gente va una vez, con el tiempo completo:
+ * antes un teléfono lento pagaba todo doble, y eso lo ponía más lento todavía.
+ */
+function paso(dt, i, n) {
+  const primero = i === 0, ultimo = i === n - 1;
   if (!ocupado()) jugador.actualizar(dt, entrada, camara.yaw, mundo, camara.pitch);
-  trafico.actualizar(dt, mundo);
-  const preso = policia.actualizar(dt, t, jugador.adentro ? mundoAfuera : mundo);
+  if (primero) trafico.actualizar(dt * n, mundo);
+  const preso = primero && policia.actualizar(dt * n, t, jugador.adentro ? mundoAfuera : mundo);
   vehiculos.actualizar(dt, mundo);
   jugador.sincronizar();
   vigilarManejo(dt);
-  npcs.actualizar(dt, mundo);
-  efectos.actualizar(dt);
+  // La gente se revisa cada 33 ms como mucho, para que un carro rápido no le pase por encima sin tocarla
+  sinGente += dt;
+  if (ultimo || sinGente > 0.03) { npcs.actualizar(sinGente, mundo); sinGente = 0; }
+  if (ultimo) efectos.actualizar(dt * n);
   if (jugador.vida <= 0) terminar('herido'); else if (preso) terminar('preso');
 }
 
@@ -255,7 +277,9 @@ function terminar(como) {
   }, 4200);
 }
 
+const TOPE = esMovil() ? 10.5 : 0; // ms: en pantallas de 120 Hz se dibujan 60, que la otra mitad es puro calor
 function cuadro(ahora) {
+  if (ahora - previo < TOPE) return;
   const dt = Math.min(0.066, Math.max(0, (ahora - previo) / 1000));
   calidad.cuadro((ahora - previo) / 1000);
   previo = ahora;
@@ -267,6 +291,18 @@ let cuenta = 0, gente = 0, piso = 'acera'; // lo que oye el fondo: se mira dos v
 let quiere = 0; // s que le quedan a una E apretada antes de tiempo
 const marcas = [];
 const marcasContactos = contactos.lista.map((n) => ({ get x() { return n.pos.x; }, get z() { return n.pos.z; }, color: n.contacto === 'quimico' ? '#6fe0d4' : '#ffffff', r: 7, borde: false }));
+/** Los puntos del minimapa. */
+function juntarMarcas() {
+  marcas.length = 0;
+  marcas.push(...encargos.marcas(), ...marcasContactos, ...puestos.marcas(), ...tratos.marcas(bolsillo), ...mandados.marcas());
+  for (const { v } of trafico.lista) if (v.conductor === 'policia') marcas.push({ x: v.pos.x, z: v.pos.z, color: '#7fb2ff', r: 7, borde: false }); // las de ronda
+  if (acciones.guia) marcas.push(acciones.marca);
+  return marcas;
+}
+// Los mismos objetos en todos los cuadros: lo que se crea sesenta veces por segundo termina en tirones cuando el navegador recoge la basura
+const datosUI = { policia, bolsillo, armas, encargos, ciclo, tratos, progreso, mandados, marcas: juntarMarcas };
+const oido = { jugador, ciclo, fiestas }, datosAudio = { vehiculos };
+let proximaOpcion = 0;
 function avanzar(dt) {
   let accion = '', carro = null;
   if (entrada.pulsada('Tab')) ui.alternarAyuda();
@@ -282,9 +318,11 @@ function avanzar(dt) {
       if (entrada.pulsada('KeyN') && !ocupado()) acciones.hacer(jugador.vehiculo ? 'carrera' : 'mandado');
       if (entrada.pulsada('KeyB') && !ocupado()) acciones.hacer('puesto');
       if (entrada.pulsada('KeyX') && !ocupado()) acciones.hacer('trato');
+      if (entrada.pulsada('KeyP') && !ocupado()) rotarCalidad();
+      if (entrada.pulsada('KeyE') || entrada.pulsada('Clic') || quiere > 0) opcion = buscarOpcion();
       const op = opcion;
       quiere = entrada.pulsada('KeyE') ? 0.3 : quiere - dt; // E apretada un pelo antes de llegar también vale
-      if (op && (quiere > 0 || (entrada.pulsada('Clic') && !armas.enMano))) { quiere = 0; op.hacer(); entrada.nuevas.delete('KeyE'); entrada.nuevas.delete('Clic'); }
+      if (op && (quiere > 0 || (entrada.pulsada('Clic') && !armas.enMano))) { quiere = 0; op.hacer(); proximaOpcion = 0; entrada.nuevas.delete('KeyE'); entrada.nuevas.delete('Clic'); }
       const enMesa = ocupado();
       puestos.actualizar(dt, entrada, mundo);
       tratos.actualizar(dt, mundo);
@@ -309,12 +347,12 @@ function avanzar(dt) {
       if (jugador.porBajar && jugador.vehiculo && jugador.vehiculo.rapidez < 5) { if (jugador.bajar(mundo)) audio.puerta(); else jugador.porBajar = false; }
       if (v && entrada.pulsada('KeyH')) { audio.corneta(v.pos, v.esMoto); }
       const n = dt > 0.022 ? Math.ceil(dt / 0.0167) : 1; // pasos cortos para que la física sea estable
-      for (let i = 0; i < n && estado === 'jugando'; i++) { paso(dt / n); entrada.nuevas.clear(); }
+      for (let i = 0; i < n && estado === 'jugando'; i++) { paso(dt / n, i, n); entrada.nuevas.clear(); }
       if (!jugador.vehiculo && !jugador.adentro && !ocupado()) {
         const c = carro = vehiculos.cercano(jugador.pos.x, jugador.pos.z);
         if (c) accion = `${entrada.tactil ? '' : 'F   '}${c.robado || !c.conductor ? 'Subirte a' : 'Quitarle'} ${c.esMoto ? 'la' : 'el'} ${c.nombre}`;
       }
-      opcion = buscarOpcion();
+      if (jugador.vehiculo || (proximaOpcion -= dt) <= 0) { proximaOpcion = 0.05; opcion = buscarOpcion(); }
       if (opcion) accion = `${entrada.tactil ? '' : 'E   '}${opcion.texto}${accion ? `     ${accion}` : ''}`;
       const guia = acciones.actualizar();
       accion = accion || (ocupado() ? '' : puestos.texto(mundo) || mandados.texto(mundo) || guia);
@@ -334,17 +372,24 @@ function avanzar(dt) {
     for (const f of fiestas) f.actualizar(dt, ciclo.noche, estado === 'inicio' ? LUGARES.cancha : jugador.pos, calidad.N.verFiesta);
     if (estado === 'jugando') { if (!jugador.adentro) anunciarRumba(); voces.actualizar(dt, mundo); }
     ciclo.actualizar(dt, estado === 'inicio' ? LUGARES.cancha : jugador.pos, vehiculos, t, !!jugador.adentro);
-    mapa.actualizar(t, estado === 'inicio' ? LUGARES.cancha : jugador.pos);
+    const foco = estado === 'inicio' ? LUGARES.cancha : jugador.pos;
+    mapa.actualizar(t, foco);
+    mirarDesde(camara.cam);
+    vehiculos.mostrar(foco);
+    recorte.actualizar(foco);
+    sombras.actualizar(mundo, ciclo.noche);
   }
   if ((cuenta -= dt) <= 0) { cuenta = 0.5; const J = visible().pos; gente = npcs.lista.reduce((s, n) => s + (Math.hypot(n.pos.x - J.x, n.pos.z - J.z) < 22 ? 1 : 0), 0); piso = superficieEn(J.x, J.z); }
-  audio.actualizar(dt, { jugador: visible(), camYaw: camara.yaw, vehiculos, patrullas: policia.patrullas, ambiente: estado === 'jugando' ? { jugador, adentro: interiores.dentroDe, ciclo, fiestas, gente, piso } : null });
+  Object.assign(oido, { gente, piso, adentro: interiores.dentroDe });
+  datosAudio.jugador = visible();
+  datosAudio.camYaw = camara.yaw;
+  datosAudio.patrullas = policia.patrullas;
+  datosAudio.ambiente = estado === 'jugando' ? oido : null;
+  audio.actualizar(dt, datosAudio);
   const hayOpcion = !!opcion && estado === 'jugando';
   tactil.actualizar({ vehiculo: jugador.vehiculo, conBalon: juegos.conBalon, enMano: armas.enMano, hayOpcion, hayVehiculo: !!carro, jugandoCartas: ocupado() });
-  marcas.length = 0;
-  marcas.push(...encargos.marcas(), ...marcasContactos, ...puestos.marcas(), ...tratos.marcas(bolsillo), ...mandados.marcas());
-  for (const { v } of trafico.lista) if (v.conductor === 'policia') marcas.push({ x: v.pos.x, z: v.pos.z, color: '#7fb2ff', r: 7, borde: false }); // las de ronda
-  if (acciones.guia) marcas.push(acciones.marca);
-  ui.actualizar({ jugador: visible(), policia, accion, hayOpcion, camYaw: camara.yaw, t, bolsillo, armas, encargos, ciclo, suelto: entrada.suelto, marcas, tratos, progreso, mandados });
+  Object.assign(datosUI, { jugador: visible(), accion, hayOpcion, camYaw: camara.yaw, t, suelto: entrada.suelto });
+  ui.actualizar(datosUI);
   entrada.finCuadro();
 }
 
@@ -399,6 +444,13 @@ function ajustar() {
   camara.cam.updateProjectionMatrix();
 }
 ajustar();
+/** Sube texturas y compila programas detrás de la portada; si no, cada letrero nuevo da un tirón al girar la cámara. */
+function calentar() {
+  const vistas = new Set();
+  escena.traverse((o) => { for (const m of [o.material ?? []].flat()) for (const x of [m.map, m.bumpMap]) if (x?.image && !vistas.has(x)) { vistas.add(x); render.initTexture(x); } });
+  render.compile(escena, camara.cam);
+}
+calentar();
 render.setAnimationLoop(cuadro);
 
 // Solo en desarrollo: acceso desde la consola del navegador

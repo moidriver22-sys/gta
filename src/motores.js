@@ -89,7 +89,7 @@ export class VozMotor {
   }
 
   seguir(v, volumen = 1) {
-    const t = this.ctx.currentTime, ir = (p, x, k = 0.04) => p.setTargetAtTime(x, t, k);
+    const t = this.ctx.currentTime, ir = (p, x, k = 0.04) => this.audio._ir(p, x, k);
     if (!v) { ir(this.vol.gain, 0, 0.09); this.gasPrevio = false; return; }
     const nombre = v.esp.motor, p = PERFILES[nombre], datos = this.audio.lazos[nombre];
     if (this.nombre !== nombre || this.lazo !== datos.lazo) this._poner(nombre);

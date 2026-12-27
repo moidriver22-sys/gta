@@ -3,6 +3,7 @@ import { Malla, MAT, letrero, tono, crearAzar } from './utils.js';
 import { aplicarTextura, crearTexturas } from './textures.js';
 
 export const Y0 = 0.15; // altura de aceras y jardines sobre la calle
+const FINO = 28; // m: cuadros de los adornos
 const TROZO = 70; // m: el barrio se parte en trozos para no dibujar lo que no se ve
 
 /** Metros que cubre una repetición de cada textura. */
@@ -59,6 +60,27 @@ function crearMateriales() {
   return m;
 }
 
+/**
+ * Saca de una capa los triángulos diminutos (barrotes, balaustres, adornos): son más de la mitad de la geometría
+ * del barrio y de lejos no se ven, así que van en mallas aparte, por cuadros de 28 m, que recorte.js deja de dibujar.
+ */
+function separarFino(capa, finos) {
+  const p = capa.pos, c = capa.col, u = capa.uv, queda = { pos: [], col: [], uv: [] };
+  for (let i = 0, j = 0; i < p.length; i += 9, j += 6) {
+    const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2], bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
+    const area = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2;
+    let d = queda;
+    if (area < 0.035) {
+      const k = `${Math.floor(p[i] / FINO)},${Math.floor(p[i + 2] / FINO)}`;
+      d = finos.get(k);
+      if (!d) finos.set(k, d = new Malla());
+    }
+    for (let k = 0; k < 9; k++) { d.pos.push(p[i + k]); d.col.push(c[i + k]); }
+    for (let k = 0; k < 6; k++) d.uv.push(u[j + k]);
+  }
+  Object.assign(capa, queda);
+}
+
 /** Acumula todo lo que se construye y lo entrega como pocas mallas grandes. */
 export class Obra {
   constructor(escena, colisiones) {
@@ -111,15 +133,19 @@ export class Obra {
     m.updateMatrix();
     m.matrix.premultiply(this.ctx.base);
     m.matrix.decompose(m.position, m.quaternion, m.scale);
+    m.matrixAutoUpdate = false; // no se mueve nunca
     this.escena.add(m);
   }
 
   terminar() {
     let vertices = 0;
+    const finos = new Map();
+    for (const capas of this.trozos.values()) separarFino(capas.color, finos);
+    for (const [t, fino] of finos) this.trozos.set(`f${t}`, { fino });
     for (const [t, capas] of this.trozos) {
       for (const [k, capa] of Object.entries(capas)) {
         if (capa.vacia()) continue;
-        const m = capa.malla(this.mats[k], !SIN_SOMBRA.has(k));
+        const m = capa.malla(this.mats[k === 'fino' ? 'color' : k], !SIN_SOMBRA.has(k));
         vertices += capa.pos.length / 3;
         if (FOLLAJE.has(k)) { const n = m.geometry.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); }
         m.name = `barrio-${k}-${t}`;

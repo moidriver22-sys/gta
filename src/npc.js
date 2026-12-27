@@ -2,6 +2,7 @@ import { crearAzar, dampAngulo } from './utils.js';
 import { RONDAS, alturaSuelo } from './map.js';
 import { vecino } from './characters.js';
 import { liberar } from './vehicles.js';
+import { detras } from './vista.js';
 
 const PASEO = -128; // más al norte que esto, la ronda es la del malecón
 const VUELVE = 14; // s que tiene alguien para volver caminando a su sitio
@@ -96,13 +97,15 @@ export class NPCs {
   }
 
   _aSuSitio(n) {
-    if (n.ronda) { const [x, z] = this._ronda(n); n.pos.x = x; n.pos.z = z; } else { n.pos.x = n.casa.x; n.pos.z = n.casa.z; n.rumbo = n.casa.giro; }
+    if (n.ronda) { const p = this._ronda(n); n.pos.x = p.x; n.pos.z = p.z; } else { n.pos.x = n.casa.x; n.pos.z = n.casa.z; n.rumbo = n.casa.giro; }
     n.pos.y = alturaSuelo(n.pos.x, n.pos.z);
   }
 
   _ronda(n) { // t en [0,4): un lado del rectángulo por cada unidad
-    const q = Math.floor(n.t), f = n.t - q, [x0, x1, z0, z1] = n.ronda, X = x1 - x0, Z = z1 - z0;
-    return [[x0 + X * f, z0], [x1, z0 + Z * f], [x1 - X * f, z1], [x0, z1 - Z * f]][q];
+    const q = Math.floor(n.t), f = n.t - q, R = n.ronda, X = R[1] - R[0], Z = R[3] - R[2], p = this.punto ??= { x: 0, z: 0 }; // siempre el mismo objeto
+    p.x = q === 0 ? R[0] + X * f : q === 1 ? R[1] : q === 2 ? R[1] - X * f : R[0];
+    p.z = q === 0 ? R[2] : q === 1 ? R[2] + Z * f : q === 2 ? R[3] : R[3] - Z * f;
+    return p;
   }
 
   /**
@@ -181,12 +184,12 @@ export class NPCs {
     const { vehiculos, colisiones, jugador } = mundo, turno = this.cuadro++, R = this.rapidos;
     this.tiempo += dt;
     R.length = 0;
-    for (const v of vehiculos.lista) if (v.rapidez > 3.5) R.push(v); // los únicos que pueden atropellar
+    for (const v of vehiculos.lista) if (!v.quieto && v.rapidez > 3.5) R.push(v); // los únicos que pueden atropellar
     let sobra = null;
     for (const n of this.lista) {
-      const lejos = Math.hypot(n.pos.x - jugador.pos.x, n.pos.z - jugador.pos.z);
-      n.pj.grupo.visible = lejos < this.ver;
-      if (lejos > this.ver + 15 && n.modo === 'camina' && (turno + n.id) % 4) { n.lento = (n.lento ?? 0) + dt; continue; } // fuera de la vista se mueve a saltos
+      const jx = n.pos.x - jugador.pos.x, jz = n.pos.z - jugador.pos.z, lejos = Math.sqrt(jx * jx + jz * jz);
+      n.pj.grupo.visible = lejos < this.ver && !detras(n.pos.x, n.pos.z, 9); // el que queda a la espalda ni se dibuja ni mueve los brazos
+      if (lejos > this.ver + 15 && n.modo === 'camina' && (turno + n.id) % (lejos > 110 ? 10 : 5)) { n.lento = (n.lento ?? 0) + dt; continue; } // fuera de la vista se mueve a saltos
       const paso = dt + (n.lento ?? 0);
       n.lento = 0;
       if ((turno + n.id) % 24 === 0) this._sentir(n, lejos, mundo);
@@ -251,10 +254,13 @@ export class NPCs {
 
       if (!(n.vuelve > 0)) n.pos.y = alturaSuelo(n.pos.x, n.pos.z);
       if (!n.pj.grupo.visible) continue;
+      const E = n.pj.malla.skeleton;
+      E.fijo = lejos > 24; // de lejos, cuerpo y posición se mueven juntos cada `salto` cuadros
+      n.debe += dt;
+      if (E.fijo && (turno + n.id) % this.salto) continue;
+      E.sucio = true;
       n.pj.grupo.position.set(n.pos.x, n.pos.y, n.pos.z);
       n.pj.grupo.rotation.y = n.rumbo;
-      n.debe += dt;
-      if (lejos > 24 && (turno + n.id) % this.salto) continue;
       const d = Math.min(0.1, n.debe);
       n.debe = 0;
       this._posar(n, d, mira);
@@ -277,7 +283,7 @@ export class NPCs {
     n.reloj -= dt;
     if (n.reloj < -8 && this.r.si(0.1 * dt)) n.reloj = this.r.entre(1.5, 5); // se para un rato
     if (n.reloj > 0) return;
-    const [x, z] = this._ronda(n), d = Math.hypot(x - n.pos.x, z - n.pos.z), lado = Math.floor(n.t) % 2 ? n.ronda[3] - n.ronda[2] : n.ronda[1] - n.ronda[0];
+    const { x, z } = this._ronda(n), d = Math.hypot(x - n.pos.x, z - n.pos.z), lado = Math.floor(n.t) % 2 ? n.ronda[3] - n.ronda[2] : n.ronda[1] - n.ronda[0];
     if (d < 0.8) n.t = (n.t + (n.sentido * n.vel * dt * 1.15) / lado + 4) % 4;
     if (d > 3) { // venía huyendo: vuelve a su acera por la calle, no a través de las casas
       n.perdido = (n.perdido ?? 0) + dt;
