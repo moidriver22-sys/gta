@@ -1,0 +1,8 @@
+Lazos de motor (opcionales). Un tramo corto y parejo, a revoluciones medias, que repita sin cortes:
+
+  calle_loop.wav   motos 150cc (Bera, EK, Empire)
+  alta_loop.wav    motos 650cc (KLR, DR y las de PoliCarabobo)
+  carro_loop.wav   carros
+
+Sirven .wav, .mp3 u .ogg. El juego sube y baja la velocidad del lazo con las revoluciones.
+Si falta alguno, ese motor se sintetiza.

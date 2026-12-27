@@ -1,0 +1,18 @@
+Pon aquí tu música (.mp3, .ogg o .wav). Rotan solas al terminar.
+
+  audio/rumba/mis_canciones/   TUS TEMAS: mandan en las tres rumbas y en las corneticas
+
+Con algo en mis_canciones/, el reguetón genérico no suena, y el vallenato y la salsa entran
+una vez cada cuatro temas tuyos. Si la vacías, cada rumba vuelve a su género:
+
+  audio/rumba/reggaeton/       la miniteca de la cancha
+  audio/rumba/vallenato/       la parranda del malecón
+  audio/rumba/salsa_y_calle/   la rumba de la licorería, en la avenida
+  audio/rumba/                 lo que esté suelto cuenta como mis_canciones/
+
+  audio/rumba/voces/           voces del DJ y los vecinos (ver su LEEME)
+  audio/rumba/cornetica/       lo que suena en las corneticas de los vecinos
+
+Al arrancar, la consola del navegador (F12) lista las pistas de cada género y avisa si falta alguno.
+Una carpeta vacía suena con el ritmo sintetizado de ese género.
+Autores y licencias de las pistas incluidas: CREDITOS.md.

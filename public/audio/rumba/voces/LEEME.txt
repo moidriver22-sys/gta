@@ -1,0 +1,10 @@
+Pon aquí voces grabadas (.mp3, .ogg o .wav). El juego las reconoce por la primera palabra del nombre:
+
+  dj_1.mp3, dj_2.mp3…            locución del DJ en cualquiera de las rumbas
+  saludo_1.mp3…                  vecinos cuando pasas cerca
+  susto_1.mp3…                   gente cuando hay tiros o carreras
+  rumba_1.mp3…                   gente bailando
+  trago, atraco, mango, juego    reacciones a lo que haces
+
+Lo que falte lo lee la voz en español de tu navegador o de Windows (es-VE si está instalada).
+Las frases escritas están en src/voces.js.

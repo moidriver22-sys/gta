@@ -1,0 +1,11 @@
+{
+  "name": "Santa Cruz — Puerto Cabello",
+  "short_name": "Santa Cruz",
+  "lang": "es",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1b1512",
+  "theme_color": "#1b1512",
+  "icons": [{ "src": "icono.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,10 @@
+Pon aquí tus sonidos de armas (.wav, .mp3 u .ogg). El juego los reconoce por la primera palabra del nombre:
+
+  glock_1.wav, glock_2.wav…   disparo de pistola (si hay varios, los alterna)
+  fusil_1.wav…                disparo de fusil de la policía
+  recarga.wav                 cambio de cargador
+  sacar.wav, guardar.wav      sacar y guardar el arma
+  seco.wav                    gatillo sin balas
+
+El eco de la calle se le agrega solo: usa grabaciones secas y cortas.
+Lo que falte suena sintetizado.

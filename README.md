@@ -1,0 +1,116 @@
+# Santa Cruz — Puerto Cabello
+
+Juego 3D low-poly estilo GTA retro, hecho con Vite y Three.js.
+
+```
+npm install
+npm run dev
+```
+
+## Módulos
+
+| Archivo | Qué contiene |
+| --- | --- |
+| `src/map.js` | Plano de Santa Cruz: `CALZADAS`, `NODOS` (red de calles), hileras de casas, cancha, malecón, cerro, colisiones y luz |
+| `src/obra.js` | Piezas para construir: `CASAS` (una función por cada casa de las fotos), rejas, techos, `fila()` y vegetación |
+| `src/vehicles.js` | `CATALOGO` (modelos y física de cada moto o carro) y choques |
+| `src/player.js` | Jugador y cámara |
+| `src/police.js` | PoliCarabobo: sospecha, estrellas, rondas, patrullas, oficiales a pie, arresto y armas (`FUEGO`: qué usan en cada nivel) |
+| `src/party.js` | Las rumbas (`RUMBAS`): lugar, género, luces y bailarines |
+| `src/npc.js` | Tráfico y peatones |
+| `src/characters.js` | Muñeco articulado y sus animaciones |
+| `src/modelos.js` | Modelos 3D de motos y carros |
+| `src/audio.js` | Mezcla general, sirenas, corneta y choques |
+| `src/motores.js` | Sonido de cada motor (`PERFILES`), sintetizado o desde archivo |
+| `src/rumba.js` | Música de las rumbas: qué rota en cada una (`programar`), pistas locales o `RITMOS` sintetizados |
+| `src/puestos.js` | Puestos de comida (`PUESTOS`): despachar por turnos y llevar pedidos |
+| `src/tratos.js` | Tratos discretos: proveedor, compradores (`COMPRADORES`) y medidor de discreción |
+| `src/ui.js`, `src/style.css` | HUD, minimapa, portada |
+| `src/textures.js` | Texturas dibujadas por código (friso, laja, bloque, asfalto, tierra, cancha…) y `aplicarTextura()` para tus fotos |
+| `src/ciclo.js` | Reloj del juego, cielo, alumbrado y faros según la hora |
+| `src/armas.js` | La Glock: sacar, apuntar, disparar, recargar y atracar |
+| `src/contactos.js` | El Catire, La Morocha y El Químico: qué vende cada uno |
+| `src/encargos.js` | Rob & Run: encargos, botín, escape y zonas seguras (`ZONAS`) |
+| `src/consumo.js` | Bolsillo (plata, mangos, birras, chispas) y efectos de consumir |
+| `src/mangos.js` | Matas de mango |
+| `src/cancha.js`, `src/caida.js` | Básquet, fútbol y la mesa de caída (reglas en `Partida`) |
+| `src/interiores.js` | Casas a las que se puede entrar |
+| `src/barrio.js` | Aseo, autobuses, bicicletas, niños y vecinos con su cornetica |
+| `src/voces.js` | Frases del DJ y los vecinos (`FRASES`) |
+| `src/effects.js`, `src/input.js`, `src/utils.js` | Humo, cauchos y balas, teclado y ratón, utilidades |
+
+## Controles
+
+| A pie | | Manejando | | Siempre | |
+| --- | --- | --- | --- | --- | --- |
+| WASD / Shift | caminar / correr | WASD | manejar | G | aceptar o dejar un encargo |
+| Espacio / C | saltar / agacharse | Espacio | freno de mano | T | adelantar la hora |
+| E (o clic) | acción | Shift | caballito (KLR / DR) | Z | soltar el ratón para tocar los botones |
+| Q | sacar o guardar la Glock | H / R | corneta / provocar | M | silenciar |
+| Clic / clic derecho / R | disparar / apuntar / recargar | F | bajarse | Tab | ocultar ayuda |
+| 1 / 2 / 3 | mango / birra / chispa | | | Esc | pausa |
+| V / F | celebrar / subir a un vehículo | | | B | guía al puesto de comida más cercano |
+| | | | | X | guía al próximo trato discreto |
+
+Espacio (o correr de frente) pasa por encima de muros bajos. Agachado te ven menos y te tapan hasta los muros bajos. Si te agarran, Espacio repetido te suelta mientras tengas aire.
+
+## Sospecha y estrellas
+
+Lo menor (una birra, un choque, el hierro en la mano, un trato) solo llena la barra de sospecha, y solo si un policía lo ve. Baja sola, más rápido si te pierden de vista. Al llenarse sale la primera estrella. Disparar, atracar, robar un vehículo o atropellar a alguien frente a un policía la da de una vez; sin policía, depende de los testigos. Ajustes al inicio de `src/police.js` (`OJOS`, `OLVIDO`, `VISTA`, `ESCONDITE`, `FUEGO`).
+
+La "chispa" es una sustancia inventada para el juego.
+
+## En el teléfono
+
+1. En la computadora: `npm run movil`. Imprime una dirección `Network: http://192.168.x.x:5173/`.
+2. Abre esa dirección en el navegador del teléfono, conectado al mismo wifi. Si Windows pregunta, permite el acceso en redes privadas.
+3. Pon el teléfono en horizontal y toca **Arrancar**.
+
+En iPhone el navegador no permite pantalla completa a una página: usa Compartir > Agregar a inicio.
+
+- Izquierda: palanca. A fondo corre; en un vehículo dirige.
+- Deslizar en cualquier otro lado gira la cámara (también mientras se dispara).
+- Derecha: botones según lo que estés haciendo. **Acciones** abre todo lo del barrio; si algo queda lejos, lo marca en azul en el mapa.
+- Junto al mapa: pausa, pantalla completa y mostrar u ocultar los controles.
+
+Calidad (portada): **Móvil / Fluido**, **Normal** y **Alto**. En teléfonos arranca en Móvil. Los valores están en `NIVELES`, en `src/calidad.js`.
+
+Módulos: `calidad.js` (niveles), `tactil.js` (palanca y botones), `acciones.js` (menú Acciones), `pantalla.js` (giro y pantalla completa).
+
+## Publicar
+
+El juego sale en https://mkdir-santa-cruz-gta-cd-santa-cruz.vercel.app. Cada push a `main` lo publica solo.
+
+```
+npm run publicar -- "qué cambió"
+npm run verificar
+```
+
+`publicar` compila, hace commit, sube a GitHub y espera hasta ver la versión nueva en la web. `verificar` solo compara lo publicado con tu último commit.
+
+La portada y la pausa muestran abajo la fecha y el commit de la versión. Si el juego quedó abierto y ya salió otra, ahí mismo aparece un botón para actualizar. La caché está en `vercel.json`: todo se revalida al recargar, menos `assets/`, que cambia de nombre en cada versión.
+
+`public/referencias/` no se sube a GitHub (está en `.gitignore`).
+
+## Texturas reales
+
+Pon `pared.jpg`, `asfalto.jpg` y `acera.jpg` en `public/texturas/`. Las que falten usan la textura dibujada por código.
+
+## Audio propio
+
+- `public/audio/motos/`: `calle_loop`, `alta_loop`, `carro_loop` (.wav, .mp3 u .ogg).
+- `public/audio/rumba/mis_canciones/`: tus temas (.mp3, .ogg o .wav). Mandan en las tres rumbas; el nombre del archivo es el que sale en pantalla.
+- `public/audio/rumba/`: una carpeta por género: `reggaeton/` (cancha), `vallenato/` (malecón) y `salsa_y_calle/` (licorería). Licencias en `CREDITOS.md`.
+
+- `public/audio/armas/`, `public/audio/rumba/voces/` y `public/audio/rumba/cornetica/`: disparos, voces del DJ y los vecinos, y música de las corneticas. Los nombres están en el `LEEME.txt` de cada carpeta.
+
+Si faltan, todo se sintetiza. Las voces usan las que tenga instaladas el navegador en español.
+
+## Agregar un vehículo
+
+Agrega una entrada a `CATALOGO` en `src/vehicles.js` y estaciónalo en `estacionar()`.
+
+## Nota sobre la carpeta
+
+La ruta actual contiene `&&`, y eso rompe los comandos `.cmd` de npm en Windows. Por eso los scripts
+llaman a Vite con `node` directamente. Si renombras la carpeta (p. ej. `santa-cruz-gta`), todo sigue igual.

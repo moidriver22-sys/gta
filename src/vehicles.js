@@ -1,0 +1,567 @@
+import * as THREE from 'three';
+import { Malla, MAT, clamp, damp, letrero, soloVisible } from './utils.js';
+import { motoCalle, motoAlta, carroAveo, carroCorolla, autobus, camionAseo, bicicleta, NEGRO } from './modelos.js';
+import { alturaSuelo, superficieEn } from './map.js';
+
+// ───────────────────────── Catálogo ─────────────────────────
+// Unidades: m, s, kg. vmax en m/s (x3.6 = km/h). agarre: qué tan rápido muere el derrape lateral.
+// motor: perfil de sonido (ver src/motores.js). marchas: cambios de la caja.
+export const CATALOGO = {
+  bera: {
+    tipo: 'moto',
+    variantes: [
+      { nombre: 'Bera SBR', color: 0xc4261d }, { nombre: 'Bera SBR', color: 0x1f4fc4 }, { nombre: 'Empire 150', color: 0x2c2f34 },
+    ],
+    vmax: 29, acel: 14, freno: 24, giro: 2.9, agarre: 7.5, derrape: 1.7, masa: 150, radio: 0.42, largo: 1.95, susp: 0.35,
+    asiento: [0.79, -0.26], motor: 'calle', marchas: 5,
+    armar: (col) => motoCalle(col, 'bera'),
+  },
+
+  ek: {
+    tipo: 'moto',
+    variantes: [
+      { nombre: 'EK Xpress', color: 0xc01a1a }, { nombre: 'Empire Horse', color: 0x22252a }, { nombre: 'EK Xpress', color: 0x1d4b7f },
+    ],
+    vmax: 25, acel: 11.5, freno: 20, giro: 2.6, agarre: 7, derrape: 1.9, masa: 165, radio: 0.43, largo: 2.05, susp: 0.4,
+    asiento: [0.79, -0.24], motor: 'calle', marchas: 5,
+    armar: (col) => motoCalle(col, 'ek'),
+  },
+
+  klr: {
+    tipo: 'moto', caballito: true,
+    variantes: [
+      { nombre: 'KLR 650', color: 0x24402f, trail: true }, { nombre: 'DR 650', color: 0xf2f1ec, trail: false }, { nombre: 'KLR 650', color: 0xa8431f, trail: true },
+    ],
+    vmax: 32, acel: 16, freno: 22, giro: 2.55, agarre: 6.2, derrape: 1.4, masa: 195, radio: 0.45, largo: 2.2, susp: 1,
+    asiento: [0.98, -0.24], motor: 'alta', marchas: 5,
+    armar: (col, v) => motoAlta(col, v.trail),
+  },
+
+  aveo: {
+    tipo: 'carro',
+    variantes: [
+      { nombre: 'Aveo', color: 0x3f5fa8 }, { nombre: 'Aveo', color: 0x8f1f1f }, { nombre: 'Aveo', color: 0xece9e1 }, { nombre: 'Aveo LT', color: 0xb9bdc0 }, { nombre: 'Aveo', color: 0xf0c413 },
+    ],
+    vmax: 30, acel: 10.5, freno: 24, giro: 2.15, agarre: 6, derrape: 1.25, masa: 1050, radio: 0.86, largo: 4.05, susp: 0.4,
+    asiento: [0.4, 0], motor: 'carro', marchas: 5,
+    armar: carroAveo,
+  },
+
+  corolla: {
+    tipo: 'carro',
+    variantes: [
+      { nombre: 'Corolla Ojo de Gato', color: 0xf0eeea }, { nombre: 'Corolla Ojo de Gato', color: 0x1f4a3f }, { nombre: 'Corolla Ojo de Gato', color: 0x9f8c66 }, { nombre: 'Corolla Ojo de Gato', color: 0x232833 },
+    ],
+    vmax: 34, acel: 12, freno: 26, giro: 2.1, agarre: 5.4, derrape: 1.0, masa: 1150, radio: 0.87, largo: 4.45, susp: 0.35,
+    asiento: [0.35, 0], motor: 'carro', marchas: 5,
+    armar: (col) => carroCorolla(col),
+  },
+
+  // ───── Vida diaria ─────
+  bici: {
+    tipo: 'moto',
+    variantes: [{ nombre: 'Bicicleta', color: 0x1f6fb5 }, { nombre: 'Bicicleta', color: 0xc03a2b }, { nombre: 'Bicicleta', color: 0x2f8f57 }],
+    vmax: 10.5, acel: 5.5, freno: 13, giro: 2.7, agarre: 8, derrape: 3, masa: 85, radio: 0.36, largo: 1.7, susp: 0.1,
+    asiento: [0.93, -0.22], motor: 'bici', marchas: 1,
+    armar: bicicleta,
+  },
+  bus: {
+    tipo: 'carro',
+    variantes: [{ nombre: 'Encava de la ruta 7', color: 0x1f5fae }, { nombre: 'Encava de la ruta 7', color: 0xb3362b }],
+    vmax: 19, acel: 5.5, freno: 14, giro: 1.55, agarre: 6, derrape: 3, masa: 6500, radio: 1.15, largo: 8, susp: 0.5, alto: 2.8, puntos: 5,
+    asiento: [0.9, 3], motor: 'diesel', marchas: 5,
+    armar: autobus,
+  },
+  aseo: {
+    tipo: 'carro',
+    variantes: [{ nombre: 'Camión del aseo', color: 0x2f8f57 }],
+    vmax: 17, acel: 5, freno: 14, giro: 1.6, agarre: 6, derrape: 3, masa: 7000, radio: 1.15, largo: 7.2, susp: 0.3, alto: 2.7, puntos: 5,
+    asiento: [0.9, 2.4], motor: 'diesel', marchas: 5,
+    armar: () => camionAseo(),
+  },
+
+  // ───── PoliCarabobo ─────
+  patrulla: {
+    tipo: 'carro', oculto: true,
+    variantes: [{ nombre: 'Patrulla PoliCarabobo', color: 0xf4f3ee }],
+    vmax: 30, acel: 13.5, freno: 28, giro: 2.5, agarre: 6.4, derrape: 1.4, masa: 1350, radio: 0.87, largo: 4.45, susp: 0.35,
+    asiento: [0.35, 0], motor: 'carro', marchas: 5,
+    armar(col) {
+      const p = carroCorolla(col, {
+        vidrio: 0x07090c, rin: 0x3a3c40, // vidrios polarizados y rines de acero
+        extra(m, sup) {
+          for (const s of [-1, 1]) {
+            const franja = (y0, y1, z0, z1, c, sale = 0.012) => m.parche(sup.y, z0, z1, [y0, y1], [y0, y1], c, s, sale, 8, 2);
+            franja(0.44, 0.65, -0.84, 0.84, MARINO);
+            franja(0.44, 0.65, -2.12, -1.68, MARINO);
+            franja(0.44, 0.58, 1.68, 1.98, MARINO);
+            franja(0.665, 0.685, -2.05, 1.3, DORADO);
+            franja(0.692, 0.712, -2.05, 1.3, ROJO);
+            franja(0.72, 0.755, -2.05, 1.3, CELESTE);
+            franja(0.4, 0.425, -0.84, 0.84, CELESTE);
+          }
+          m.caja(1.15, 0.07, 0.32, 0, 1.5, -0.35, NEGRO); // base de la coctelera
+          // Mataburro
+          for (const y of [0.28, 0.48, 0.7]) m.barra([-0.62, y, 2.4], [0.62, y, 2.4], 0.075, NEGRO);
+          for (const x of [-0.62, -0.22, 0.22, 0.62]) m.barra([x, 0.24, 2.4], [x, 0.74, 2.4], 0.075, NEGRO);
+          for (const x of [-0.42, 0.42]) m.barra([x, 0.32, 2.1], [x, 0.32, 2.4], 0.08, NEGRO);
+        },
+      });
+      for (const s of [-1, 1]) rotular(p.g, 1.6, 0.19, [s * 0.862, 0.545, 0], [0, (s * Math.PI) / 2, 0], '#ffffff');
+      rotular(p.g, 1.15, 0.2, [0, 0.913, 1.24], [-Math.PI / 2 + 0.083, 0, 0], '#14244f'); // capó, se lee de frente
+      rotular(p.g, 0.5, 0.075, [0, 0.87, -2.215], [0, Math.PI, 0], '#14244f');
+      p.coctelera = luzPolicial([p.g, 0.5, 0.15, 0.27, [0.28, 1.6, -0.35], [-0.28, 1.6, -0.35]]);
+      return p;
+    },
+  },
+
+  motopoli: {
+    tipo: 'moto', oculto: true,
+    variantes: [{ nombre: 'Moto PoliCarabobo', color: 0xf4f3ee }],
+    vmax: 36, acel: 18, freno: 26, giro: 2.8, agarre: 7, derrape: 1.6, masa: 210, radio: 0.45, largo: 2.2, susp: 1,
+    asiento: [0.98, -0.24], motor: 'alta', marchas: 5,
+    armar(col) {
+      const p = motoAlta(col, true), m = new Malla();
+      for (const s of [-1, 1]) {
+        m.hexa([0.14, 0.5, 0.012], [0.1, 0.52, 0.012], [0.7, 0.78], [0.84, 0.9], MARINO, s * 0.205); // franja en las aletas
+        m.hexa([0.14, 0.5, 0.012], [0.13, 0.51, 0.012], [0.85, 0.91], [0.875, 0.935], CELESTE, s * 0.205);
+        m.caja(0.13, 0.3, 0.42, s * 0.25, 0.72, -0.72, col).caja(0.14, 0.13, 0.43, s * 0.25, 0.72, -0.72, MARINO); // maletas
+        m.caja(0.14, 0.025, 0.43, s * 0.25, 0.81, -0.72, DORADO).caja(0.14, 0.025, 0.43, s * 0.25, 0.63, -0.72, ROJO);
+        rotular(p.g, 0.41, 0.075, [s * 0.324, 0.72, -0.72], [0, (s * Math.PI) / 2, 0], '#ffffff');
+      }
+      m.barra([0, 0.95, -0.98], [0, 1.42, -1.02], 0.035, NEGRO);
+      p.g.add(m.malla(MAT.color));
+      const my = 1.24; // altura del manubrio
+      p.coctelera = luzPolicial(
+        [p.g, 0.12, 0.1, 0.1, [0.065, 1.45, -1.02], [-0.065, 1.45, -1.02]],
+        [p.giros[0], 0.09, 0.08, 0.06, [0.17, my - 0.1, 0.14], [-0.17, my - 0.1, 0.14]],
+      );
+      return p;
+    },
+  },
+};
+
+const MARINO = 0x14244f, CELESTE = 0x58b4e6, ROJO = 0xc8202a, DORADO = 0xe0ad2c;
+
+/** Rótulo POLICARABOBO dibujado en canvas (sin imágenes externas). */
+function rotular(grupo, ancho, alto, pos, giro, tinta) {
+  const t = letrero('POLICARABOBO', ancho, alto, { fondo: null, tinta });
+  t.position.set(...pos);
+  t.rotation.set(...giro);
+  grupo.add(t);
+}
+
+/** Pares de faros rojo/azul. Devuelve [materialRojo, materialAzul] para que police.js los haga titilar. */
+function luzPolicial(...pares) {
+  const mats = [0xb3261e, 0x2347b8].map((color) => new THREE.MeshBasicMaterial({ color }));
+  for (const [grupo, w, h, d, ...sitios] of pares) {
+    sitios.forEach((s, i) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats[i]);
+      m.position.set(...s);
+      grupo.add(m);
+    });
+  }
+  return mats;
+}
+
+// ───────────────────────── Vehículo ─────────────────────────
+const CONTROL = () => ({ gas: 0, giro: 0, mano: false, caballito: false, provocar: false });
+let serie = 0;
+
+/**
+ * Cómo rueda cada superficie, comparada con el asfalto.
+ * agarre: de lado. acel y tope: motor. roce: cuánto frena sola. salto: brincos de la suspensión.
+ */
+const PISOS = {
+  asfalto: { agarre: 1, acel: 1, tope: 1, roce: 0, salto: 0 },
+  acera: { agarre: 0.95, acel: 1, tope: 0.95, roce: 0, salto: 0 },
+  tierra: { agarre: 0.6, acel: 0.88, tope: 0.84, roce: 0.12, salto: 0.5, polvo: 0xc9b08a },
+  pasto: { agarre: 0.65, acel: 0.85, tope: 0.75, roce: 0.25, salto: 0.6, polvo: 0xa89a6a },
+  arena: { agarre: 0.48, acel: 0.74, tope: 0.6, roce: 0.55, salto: 0.25, polvo: 0xe2cb9a },
+};
+const ENDURO = 0.55; // las motos altas (KLR, DR) pierden solo una parte en la tierra
+
+export class Vehiculo {
+  constructor(modelo, x, z, rumbo = 0, variante = 0) {
+    const e = CATALOGO[modelo];
+    const v = e.variantes[variante % e.variantes.length];
+    this.id = ++serie;
+    this.modelo = modelo;
+    this.esp = e;
+    this.nombre = v.nombre;
+    this.esMoto = e.tipo === 'moto';
+    this.pos = new THREE.Vector3(x, alturaSuelo(x, z), z);
+    this.vel = new THREE.Vector3();
+    this.rumbo = rumbo;
+    this.ctrl = CONTROL();
+    this.conductor = null; // 'jugador' | 'npc' | 'policia' | null
+    this.jinete = null; // Personaje visible sobre la moto
+    this.robado = false;
+    this.vida = 100; // lo que aguanta de bala
+    this.giro = 0;
+    this.inclina = 0;
+    this.cabeceo = 0;
+    this.caballito = 0;
+    this.susp = 0;
+    this.vSusp = 0;
+    this.enAire = false;
+    this.derrapando = 0;
+    this.golpe = 0; // impacto del último cuadro (m/s)
+    this.golpeA = null;
+    this.rpm = 0; // 0 = ralentí, 1 = corte
+    this.marcha = 0;
+    this.corte = 0; // s que quedan del cambio de marcha
+
+    // Jerarquía: posición/rumbo > inclinación lateral > cabeceo sobre el eje trasero > modelo
+    this.grupo = soloVisible(new THREE.Group());
+    this.gInc = new THREE.Group();
+    this.gCab = new THREE.Group();
+    this.gMod = new THREE.Group();
+    const p = e.armar(v.color, v);
+    this.partes = p;
+    const rt = p.apoyos.at(-1);
+    this.ejeTras = { y: rt.y, z: rt.z };
+    this.gCab.position.set(0, this.ejeTras.y, this.ejeTras.z);
+    this.gMod.position.set(0, -this.ejeTras.y, -this.ejeTras.z);
+    this.gMod.add(p.g);
+    this.gCab.add(this.gMod);
+    this.gInc.add(this.gCab);
+    this.grupo.add(this.gInc);
+    const o = Math.max(0, e.largo / 2 - e.radio);
+    this.circulos = this.esMoto ? [-o, o] : Array.from({ length: e.puntos ?? 3 }, (_, i, n = e.puntos ?? 3) => -o + (2 * o * i) / (n - 1));
+    this.colocar();
+  }
+
+  get rapidez() { return Math.hypot(this.vel.x, this.vel.z); }
+  get kmh() { return this.rapidez * 3.6; }
+  adelante() { return this.vel.x * Math.sin(this.rumbo) + this.vel.z * Math.cos(this.rumbo); }
+
+  soltarControles() { this.ctrl = CONTROL(); }
+
+  sentar(personaje, desde = null) {
+    this.jinete = personaje;
+    const [y, z] = this.esp.asiento;
+    personaje.grupo.position.set(0, y - 0.88, z);
+    personaje.grupo.rotation.set(0, 0, 0);
+    this.gMod.add(personaje.grupo);
+    personaje.grupo.visible = this.esMoto; // en los carros va detrás del papel ahumado
+    if (desde) { // sube desde donde estaba parado, en vez de aparecer sentado
+      const dx = desde.x - this.pos.x, dz = desde.z - this.pos.z, s = Math.sin(this.rumbo), k = Math.cos(this.rumbo);
+      this.sube = { t: 0, de: new THREE.Vector3(dx * k - dz * s, desde.y - this.pos.y, dx * s + dz * k), a: personaje.grupo.position.clone() };
+      personaje.grupo.visible = true;
+    }
+  }
+
+  /** Potencia que le queda al motor. */
+  get fuerza() { return this.vida <= 0 ? 0 : this.vida < 45 ? 0.45 + this.vida / 82 : 1; }
+  balear(dano) { this.vida = Math.max(0, this.vida - dano); }
+
+  _subiendo(dt) {
+    const u = this.sube, j = this.jinete;
+    u.t = j ? u.t + dt / 0.32 : 1;
+    const f = clamp(u.t, 0, 1), q = f * f * (3 - 2 * f);
+    if (j) { j.grupo.position.lerpVectors(u.de, u.a, q); j.grupo.position.y += Math.sin(q * Math.PI) * (this.esMoto ? 0.22 : 0); }
+    if (f >= 1) { this.sube = null; if (j) j.grupo.visible = this.esMoto; }
+  }
+
+  bajar() {
+    this.sube = null;
+    const j = this.jinete;
+    if (j) this.gMod.remove(j.grupo);
+    this.jinete = null;
+    return j;
+  }
+
+  actualizar(dt, mundo) {
+    const { colisiones, efectos } = mundo, e = this.esp, c = this.ctrl;
+    this.golpe = 0;
+    this.golpeA = null;
+    if (!this.conductor && !this.enAire && this.rapidez < 0.05 && Math.abs(this.susp) < 0.002) {
+      this.vel.set(0, 0, 0);
+      this.inclina = this.esMoto ? 0.16 : 0; // apoyada en la pata
+      const q = this.puesto ??= { x: NaN, z: NaN, rumbo: 0 }; // estacionado: solo se recoloca si lo empujaron
+      if (q.x !== this.pos.x || q.z !== this.pos.z || q.rumbo !== this.rumbo) { this.colocar(); q.x = this.pos.x; q.z = this.pos.z; q.rumbo = this.rumbo; }
+      return;
+    }
+    if (this.puesto) this.puesto.x = NaN;
+    const nombre = this.enAire ? this.piso ?? 'asfalto' : superficieEn(this.pos.x, this.pos.z), P = PISOS[nombre], F = this.pisa ??= { agarre: 1, acel: 1, tope: 1, roce: 0 };
+    this.piso = nombre;
+    const mitiga = e.caballito && P.polvo ? 1 - ENDURO : 1; // el cambio de piso se siente, pero no de golpe
+    for (const q in F) { const base = q === 'roce' ? 0 : 1; F[q] = damp(F[q], base + (P[q] - base) * mitiga, 7, dt); }
+    // La dirección entra más suave rápido que despacio y vuelve sola al centro
+    this.giro = damp(this.giro, c.giro, c.giro ? 10 - 4 * clamp(this.rapidez / e.vmax, 0, 1) : 12, dt);
+
+    let vf = this.adelante();
+    const rap = Math.abs(vf);
+    const mano = c.mano || !this.conductor;
+
+    // Rumbo
+    if (!this.enAire) {
+      let yaw = this.giro * e.giro * clamp(rap / 5.5, 0, 1) * (1 - 0.52 * clamp(rap / e.vmax, 0, 1)) * (vf < 0 ? -1 : 1);
+      if (c.mano && rap > 4) yaw *= 1.5;
+      if (this.caballito > 0.15) yaw *= 0.55;
+      this.rumbo += yaw * dt;
+    }
+    const s = Math.sin(this.rumbo), k = Math.cos(this.rumbo);
+    // Con el rumbo nuevo, la velocidad vieja se reparte: lo que sobra de lado es el derrape
+    vf = this.vel.x * s + this.vel.z * k;
+    let vl = this.vel.x * k - this.vel.z * s;
+
+    if (!this.enAire) {
+      const impulso = c.provocar ? 1.4 : 1, tope = e.vmax * (c.provocar ? 1.14 : 1) * F.tope;
+      if (c.gas > 0) {
+        if (vf < -0.5) vf += e.freno * (0.5 + F.agarre / 2) * dt;
+        else vf += e.acel * F.acel * this.fuerza * impulso * c.gas * Math.max(0, 1 - (vf / tope) ** 2) * (c.mano ? 0.35 : 1) * dt;
+      } else if (c.gas < 0) {
+        if (vf > 0.5) vf = Math.max(0, vf - e.freno * (0.5 + F.agarre / 2) * dt);
+        else vf -= e.acel * this.fuerza * 0.6 * Math.max(0, 1 - (vf / 7) ** 2) * dt;
+      } else vf -= vf * (0.55 + F.roce) * dt;
+      if (mano) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 8.5 * dt);
+      if (vf > tope) vf = damp(vf, tope, 2, dt);
+      const agarre = c.mano ? e.derrape : e.agarre * F.agarre * (1 - 0.45 * clamp((Math.abs(vl) - 3.5) / 2.5, 0, 1)); // al pasarse, se va soltando poco a poco
+      const antes = Math.abs(vl);
+      vl *= Math.exp(-agarre * dt);
+      if (c.gas > 0) vf += Math.sign(vf) * (antes - Math.abs(vl)) * 0.45; // el derrape devuelve impulso
+    }
+    this.vel.x = s * vf + k * vl;
+    this.vel.z = k * vf - s * vl;
+    this.derrapando = this.enAire ? 0 : clamp((Math.abs(vl) - 1.6) / 5, 0, 1);
+
+    const ax = this.pos.x, az = this.pos.z;
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    this._chocarMundo(colisiones);
+
+    // Suelo, saltos y suspensión
+    const suelo = alturaSuelo(this.pos.x, this.pos.z), previo = this.pos.y;
+    if (this.enAire) {
+      this.vel.y -= 19 * dt;
+      this.pos.y += this.vel.y * dt;
+      if (this.pos.y <= suelo) {
+        this.vSusp += this.vel.y * 0.55;
+        this.pos.y = suelo;
+        this.vel.y = 0;
+        this.enAire = false;
+      }
+    } else {
+      const sube = (suelo - previo) / dt;
+      if (suelo > previo) {
+        this.vSusp -= Math.min(1.6, sube * 0.22);
+        this.pos.y = suelo;
+        this.vel.y = Math.min(3.4, sube) * (0.45 + e.susp * 0.55);
+      } else if (previo - suelo > 0.015 && this.vel.y > 1.1 && rap > 9) {
+        this.enAire = true; // despegó del policía acostado
+      } else {
+        this.pos.y = Math.max(suelo, previo - 4 * dt);
+        this.vel.y = Math.max(0, this.vel.y - 12 * dt);
+      }
+    }
+    this.vSusp += (-this.susp * 170 - this.vSusp * (9 + 5 * (1 - e.susp))) * dt;
+    this.susp = clamp(this.susp + this.vSusp * dt, -0.12, 0.1);
+
+    // Caballito
+    const puede = e.caballito && c.caballito && c.gas > 0 && vf > 2.5 && !c.mano;
+    const meta = puede ? 0.78 + Math.sin(performance.now() * 0.004) * 0.07 : 0;
+    this.caballito = damp(this.caballito, meta, puede ? 3.2 : 5, dt);
+    if (this.caballito < 0.002) this.caballito = 0;
+
+    // Aspecto
+    const acel = clamp((c.gas > 0 ? 1 : c.gas < 0 && vf > 1 ? -1.6 : 0) + (c.mano && rap > 3 ? -1 : 0), -1.6, 1);
+    this.cabeceo = damp(this.cabeceo, acel * (this.esMoto ? 0.03 : 0.022), 6, dt);
+    const lateral = this.giro * clamp(rap / 11, 0, 1);
+    this.inclina = damp(this.inclina, this.esMoto ? -lateral * 0.55 : lateral * 0.055, 8, dt);
+    for (const [m, r] of this.partes.ruedas) {
+      const libre = this.caballito > 0.2 && m === this.partes.ruedas[0][0];
+      const bloq = c.mano && m === this.partes.ruedas.at(-1)[0] && c.gas <= 0;
+      if (!bloq) m.rotation.x += ((libre ? vf * 0.8 : vf + (c.mano && c.gas > 0 ? 9 : 0)) / r) * dt;
+    }
+    for (const g of this.partes.giros) g.rotation.y = this.giro * 0.5 * (1 - 0.6 * clamp(rap / e.vmax, 0, 1));
+    this.colocar();
+    this._motor(dt, vf);
+    if (this.sube) this._subiendo(dt);
+    this.jinete?.montar(dt, 0.12 + clamp(rap / e.vmax, 0, 1) * 0.3 - this.caballito * 0.35, this.modelo === 'bici' ? (this.pedal = (this.pedal ?? 0) + (c.gas > 0 ? Math.max(1.5, rap) : 0) * 1.6 * dt) : null);
+
+    if (this.vida < 60 && Math.random() < (this.vida < 25 ? 20 : 8) * dt) { // motor picado a tiros
+      const z = this.esMoto ? 0.1 : e.largo * 0.4;
+      efectos.emitir(this.pos.x + s * z, this.pos.y + 0.8, this.pos.z + k * z, { vy: 1.5, tam: 0.24, crece: 3, vida: 1.2, caos: 0.4, color: this.vida < 25 ? 0x35302e : 0xa9a49d });
+    }
+    // Caucho, humo y polvo
+    if (P.polvo && !this.enAire && rap > 4) {
+      this.vSusp += (Math.random() - 0.5) * P.salto * Math.min(1, rap / 12) * mitiga * dt * 30;
+      if (this.grupo.visible && Math.random() < Math.min(16, rap) * dt) efectos.emitir(this.pos.x + s * this.ejeTras.z + (Math.random() - 0.5) * this.esp.radio, this.pos.y + 0.12, this.pos.z + k * this.ejeTras.z, { tam: 0.2, crece: 2.6, vida: 0.9, vy: 0.5, color: P.polvo });
+    }
+    const quema = c.gas > 0 && c.mano && rap < 9;
+    if (!this.enAire && (this.derrapando > 0.12 || (c.mano && rap > 5) || quema)) {
+      const zt = this.ejeTras.z;
+      const huellas = [];
+      for (const l of this.esMoto ? [0] : [-0.72, 0.72]) {
+        const ox = s * zt + k * l, oz = k * zt - s * l;
+        const hx = this.pos.x + ox, hz = this.pos.z + oz, antes = this.huellas?.[huellas.length] ?? [ax + ox, az + oz];
+        huellas.push([hx, hz]);
+        if (rap > 1) efectos.marca(antes[0], antes[1], hx, hz, this.pos.y + 0.02, this.esMoto ? 0.1 : 0.17);
+        if (Math.random() < 28 * dt) efectos.emitir(this.pos.x + ox, this.pos.y + 0.15, this.pos.z + oz, { tam: 0.2, crece: 2, vida: 0.75 });
+      }
+      this.huellas = huellas;
+    } else this.huellas = null;
+    if (c.provocar && Math.random() < 13 * dt) { // llamaradas por el escape
+      const z = -e.largo / 2;
+      efectos.emitir(this.pos.x + s * z - k * 0.2, this.pos.y + 0.4, this.pos.z + k * z + s * 0.2, { vx: -s * 3, vz: -k * 3, tam: 0.15, vida: 0.25, caos: 0.5, color: Math.random() < 0.5 ? 0xff8a2a : 0xffd25a });
+    }
+  }
+
+  /** Revoluciones y cambios: de aquí sale el sonido del motor. */
+  _motor(dt, vf) {
+    const c = this.ctrl, n = this.esp.marchas, r = Math.abs(vf) / this.esp.vmax, gas = c.gas > 0 && vf > -0.5;
+    let k = (r * n) / (this.marcha + 1);
+    this.corte = Math.max(0, this.corte - dt);
+    if (k > 0.93 && this.marcha < n - 1) { this.marcha++; this.corte = 0.14; }
+    else if (this.marcha > 0 && k < (0.93 * this.marcha) / (this.marcha + 1) - 0.13) this.marcha--;
+    k = (r * n) / (this.marcha + 1);
+    let meta = Math.max(k, gas ? 0.34 : 0); // embrague patinando al arrancar
+    if (gas && (c.mano || this.enAire)) meta = 0.97;
+    if (c.provocar) meta = Math.min(1.08, meta + 0.2 + Math.sin(performance.now() * 0.02) * 0.05);
+    if (this.corte > 0) meta *= 0.8;
+    this.rpm = damp(this.rpm, meta, meta > this.rpm ? 9 : this.esp.motor === 'alta' ? 3.2 : 5, dt);
+  }
+
+  _chocarMundo(col) {
+    const s = Math.sin(this.rumbo), k = Math.cos(this.rumbo);
+    for (const o of this.circulos) {
+      const h = col.circulo(this.pos.x + s * o, this.pos.z + k * o, this.esp.radio);
+      if (!h) continue;
+      this.pos.x += h.nx * h.pen;
+      this.pos.z += h.nz * h.pen;
+      const vn = this.vel.x * h.nx + this.vel.z * h.nz;
+      if (vn < 0) {
+        this.vel.x -= h.nx * vn * 1.22;
+        this.vel.z -= h.nz * vn * 1.22;
+        if (-vn > this.golpe) { this.golpe = -vn; this.golpeA = null; }
+      }
+      // La pared endereza el vehículo en vez de dejarlo clavado
+      this.rumbo += clamp(o * (h.nx * k - h.nz * s) * h.pen * 0.6, -0.06, 0.06);
+    }
+  }
+
+  colocar() {
+    this.grupo.position.set(this.pos.x, this.pos.y, this.pos.z);
+    this.grupo.rotation.y = this.rumbo;
+    this.gInc.rotation.z = this.inclina;
+    this.gCab.rotation.x = -this.cabeceo - this.caballito;
+    const sube = this.susp * (this.esMoto ? 0.6 : 1);
+    this.gMod.position.y = -this.ejeTras.y + sube;
+    // La suspensión mueve la carrocería, no los cauchos: cada rueda se queda pegada al piso
+    for (const { o, y, x, z } of this.partes.apoyos) {
+      const cab = Math.sin(this.cabeceo) * (z - this.ejeTras.z), rol = this.esMoto ? 0 : Math.sin(this.inclina) * x;
+      o.position.y = y - sube - cab - rol;
+    }
+  }
+
+  /** Distancia de un punto a la carrocería (negativa si está adentro). */
+  distancia(x, z) {
+    const s = Math.sin(this.rumbo), k = Math.cos(this.rumbo);
+    return Math.min(...this.circulos.map((o) => Math.hypot(x - this.pos.x - s * o, z - this.pos.z - k * o))) - this.esp.radio;
+  }
+}
+
+/** Libera de la GPU lo que es propio del objeto (los materiales compartidos se quedan). */
+export function liberar(objeto) {
+  objeto.traverse((o) => {
+    o.geometry?.dispose();
+    o.skeleton?.dispose();
+    if (o.material && !Object.values(MAT).includes(o.material)) { o.material.map?.dispose(); o.material.dispose(); }
+  });
+}
+
+/** Dueño de todos los vehículos: actualización y choques entre ellos. */
+export class Vehiculos {
+  constructor(escena) {
+    this.escena = escena;
+    this.lista = [];
+    this.porMasa = 0;
+    this.ver = 260; // m: más lejos no se dibujan (lo pone calidad.js)
+  }
+
+  crear(modelo, x, z, rumbo, variante) {
+    const v = new Vehiculo(modelo, x, z, rumbo, variante);
+    this.lista.push(v);
+    this.escena.add(v.grupo);
+    return v;
+  }
+
+  quitar(v) {
+    this.lista = this.lista.filter((o) => o !== v);
+    this.escena.remove(v.grupo);
+    liberar(v.grupo);
+  }
+
+  /** Vehículo más cercano al que se puede subir. */
+  cercano(x, z, max = 2.3) {
+    let mejor = null, dm = max;
+    for (const v of this.lista) {
+      if (v.conductor === 'policia' || v.conductor === 'jugador') continue;
+      const d = v.distancia(x, z);
+      if (d < dm) { dm = d; mejor = v; }
+    }
+    return mejor;
+  }
+
+  libre(x, z, radio = 4) { return this.lista.every((v) => Math.hypot(v.pos.x - x, v.pos.z - z) > radio); }
+
+  actualizar(dt, mundo) {
+    const J = mundo.jugador.pos;
+    for (const v of this.lista) { v.actualizar(dt, mundo); v.grupo.visible = Math.abs(v.pos.x - J.x) + Math.abs(v.pos.z - J.z) < this.ver; }
+    const L = this.lista;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) this._par(L[i], L[j]);
+  }
+
+  _par(a, b) {
+    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, m = (a.esp.largo + b.esp.largo) / 2 + 0.3;
+    if (dx * dx + dz * dz > m * m) return;
+    let peor = null;
+    for (const oa of a.circulos) {
+      const xa = a.pos.x + Math.sin(a.rumbo) * oa, za = a.pos.z + Math.cos(a.rumbo) * oa;
+      for (const ob of b.circulos) {
+        const ex = b.pos.x + Math.sin(b.rumbo) * ob - xa, ez = b.pos.z + Math.cos(b.rumbo) * ob - za;
+        const d = Math.hypot(ex, ez) || 0.001, pen = a.esp.radio + b.esp.radio - d;
+        if (pen > 0 && (!peor || pen > peor.pen)) peor = { pen, nx: ex / d, nz: ez / d, oa, ob };
+      }
+    }
+    if (!peor) return;
+    const { pen, nx, nz, oa, ob } = peor, M = a.esp.masa + b.esp.masa, fa = b.esp.masa / M, fb = a.esp.masa / M;
+    a.pos.x -= nx * pen * fa; a.pos.z -= nz * pen * fa;
+    b.pos.x += nx * pen * fb; b.pos.z += nz * pen * fb;
+    const vn = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
+    if (vn >= 0) return;
+    const va = a.vel.x * nx + a.vel.z * nz, vb = -(b.vel.x * nx + b.vel.z * nz); // cuánto embiste cada uno
+    const J = -vn * 1.3;
+    a.vel.x -= nx * J * fa; a.vel.z -= nz * J * fa;
+    b.vel.x += nx * J * fb; b.vel.z += nz * J * fb;
+    const torque = (v, o, sx, sz, f) => { v.rumbo += clamp(o * (sx * Math.cos(v.rumbo) - sz * Math.sin(v.rumbo)) * J * f * 0.012, -0.12, 0.12); };
+    torque(a, oa, -nx, -nz, fa);
+    torque(b, ob, nx, nz, fb);
+    if (-vn > a.golpe) { a.golpe = -vn; a.golpeA = b; a.culpa = va > vb; }
+    if (-vn > b.golpe) { b.golpe = -vn; b.golpeA = a; b.culpa = vb > va; }
+  }
+}
+
+/** Reparte vehículos estacionados por el barrio. */
+export function estacionar(vehiculos) {
+  const E = Math.PI / 2;
+  // [modelo, x, z, rumbo, variante]
+  const puestos = [
+    ['aveo', 58.5, 11.5, 0, 4], // el amarillo del final de la calle
+    ['corolla', -1.4, -13, E, 1], ['corolla', -1.4, -17, E, 3], // bajo los árboles, contra el muro de bloque
+    ['aveo', 47.5, -37.6, E, 3], ['ek', 54.2, -39.4, 2.2, 1], ['bera', 42.6, -39.6, 0.9, 1], // el terreno de tierra
+    ['corolla', -74.9, -32, 0, 1], ['aveo', -74.9, -38, 0, 0], ['corolla', -74.9, -44, 0, 3], // frente al edificio comercial
+    ['klr', -13, 2.6, 0.5, 1], ['bera', -12.8, -1, 0.7, 2], ['klr', 10, 12.4, -0.6, 0],
+    ['corolla', -34.5, 17, E, 0], // el que están lavando en el autolavado
+    ['bici', -11.5, -20, 0.4, 0], ['bici', 14.6, -29.6, 1.9, 1], ['bici', 45, 13.6, -0.6, 2], ['bici', -60.9, 30, 0.1, 0], ['bici', 8, -130.5, 1.4, 1],
+    ['aveo', 20, 23.2, -E, 2], ['ek', -52, 22.9, -E, 0], ['corolla', -65.1, 40, Math.PI, 2], ['bera', -65, 56, Math.PI, 0],
+    ['aveo', 30, 68.9, E, 1], ['ek', 86, 43, E, 1], ['klr', 100, 49, 2, 2], ['corolla', 59, 58, 0, 2],
+    ['aveo', -20, -69, E, 0], ['corolla', 40, -75, -E, 0], ['bera', -100, -69, E, 1], ['aveo', -118.8, 40, 0, 3], ['ek', 20, -114.8, E, 2], ['corolla', -90, -125.2, -E, 2], ['klr', -40, -125.4, 2.6, 1], ['aveo', 30, -125.2, -E, 1],
+  ];
+  const lista = puestos.map((p) => vehiculos.crear(...p));
+  const propia = vehiculos.crear('bera', 6.5, 8.6, E, 0);
+  propia.robado = true; // la moto del jugador: montarse no es delito
+  return { lista, propia };
+}

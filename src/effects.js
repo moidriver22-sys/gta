@@ -1,0 +1,101 @@
+import * as THREE from 'three';
+
+/** Humo, polvo, chispas (instancias low-poly) y marcas de caucho en el asfalto. */
+export class Efectos {
+  constructor(escena, max = 220) {
+    this.max = max;
+    this.p = Array.from({ length: max }, () => ({ vida: 0 }));
+    this.i = 0;
+    this.malla = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.72 }), max);
+    this.malla.frustumCulled = false;
+    this.m = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.c = new THREE.Color();
+    for (let i = 0; i < max; i++) {
+      this.malla.setMatrixAt(i, this.m);
+      this.malla.setColorAt(i, this.c);
+    }
+    escena.add(this.malla);
+
+    this.nM = 500;
+    this.iM = 0;
+    this.geoM = new THREE.BufferGeometry();
+    this.posM = new Float32Array(this.nM * 18);
+    this.geoM.setAttribute('position', new THREE.BufferAttribute(this.posM, 3).setUsage(THREE.DynamicDrawUsage));
+    const marcas = new THREE.Mesh(this.geoM, new THREE.MeshBasicMaterial({
+      color: 0x171413, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide,
+    }));
+    marcas.frustumCulled = false;
+    escena.add(marcas);
+
+    // Trazas de bala: cruces finas que duran un par de cuadros
+    const geo = new THREE.PlaneGeometry(0.035, 1).rotateX(Math.PI / 2), brasa = new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    const fuego = new THREE.MeshBasicMaterial({ color: 0xffd271 });
+    this.balas = Array.from({ length: 14 }, () => {
+      const traza = new THREE.Group(), otra = new THREE.Mesh(geo, brasa), boca = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), fuego);
+      otra.rotation.z = Math.PI / 2;
+      traza.add(new THREE.Mesh(geo, brasa), otra);
+      traza.visible = boca.visible = false;
+      escena.add(traza, boca);
+      return { traza, boca, vida: 0 };
+    });
+    this.iB = 0;
+  }
+
+  emitir(x, y, z, { vx = 0, vy = 0.8, vz = 0, tam = 0.3, crece = 1.5, vida = 0.8, color = 0xd8cfc4, caos = 0.6, gravedad = 0 } = {}) {
+    const k = this.i;
+    this.i = (k + 1) % this.max;
+    const a = () => (Math.random() - 0.5) * 2 * caos;
+    Object.assign(this.p[k], { x, y, z, vx: vx + a(), vy: vy + a() * 0.5, vz: vz + a(), tam: tam * (0.7 + Math.random() * 0.6), crece, vida, total: vida, gravedad });
+    this.malla.setColorAt(k, this.c.setHex(color));
+    this.malla.instanceColor.needsUpdate = true;
+  }
+
+  chispas(x, y, z, n) {
+    for (let i = 0; i < n; i++) this.emitir(x, y, z, { vy: 2.5, tam: 0.07, crece: 0, vida: 0.5, color: 0xffc04a, caos: 4, gravedad: 12 });
+    for (let i = 0; i < n / 3; i++) this.emitir(x, y, z, { tam: 0.35, color: 0xb9aea2, caos: 1.5 });
+  }
+
+  /** Fogonazo en (x,y,z) y traza hasta (bx,by,bz). */
+  disparo(x, y, z, bx, by, bz) {
+    const b = this.balas[this.iB];
+    this.iB = (this.iB + 1) % this.balas.length;
+    b.traza.position.set((x + bx) / 2, (y + by) / 2, (z + bz) / 2);
+    b.traza.scale.set(1, 1, Math.hypot(bx - x, by - y, bz - z));
+    b.traza.lookAt(bx, by, bz);
+    b.boca.position.set(x, y, z);
+    b.boca.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    b.boca.scale.setScalar(0.8 + Math.random() * 0.7);
+    b.traza.visible = b.boca.visible = true;
+    b.vida = 0.07;
+    this.emitir(x, y, z, { tam: 0.09, crece: 2.5, vida: 0.35, vy: 0.5, caos: 0.3, color: 0xcfcac2 });
+  }
+
+  /** Bala contra pared o piso. */
+  impacto(x, y, z) {
+    for (let i = 0; i < 4; i++) this.emitir(x, y, z, { tam: 0.09, crece: 2.2, vida: 0.45, caos: 1.4, color: 0xcdbfa8 });
+    this.emitir(x, y, z, { vy: 2, tam: 0.04, crece: 0, vida: 0.3, caos: 3, gravedad: 10, color: 0xffd98a });
+  }
+
+  marca(ax, az, bx, bz, y, ancho) {
+    const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, nx = (-dz / l) * ancho * 0.5, nz = (dx / l) * ancho * 0.5, o = this.iM * 18;
+    this.posM.set([ax + nx, y, az + nz, ax - nx, y, az - nz, bx - nx, y, bz - nz, ax + nx, y, az + nz, bx - nx, y, bz - nz, bx + nx, y, bz + nz], o);
+    this.iM = (this.iM + 1) % this.nM;
+    this.geoM.attributes.position.needsUpdate = true;
+  }
+
+  actualizar(dt) {
+    for (const b of this.balas) if (b.vida > 0 && (b.vida -= dt) <= 0) b.traza.visible = b.boca.visible = false;
+    for (let i = 0; i < this.max; i++) {
+      const p = this.p[i];
+      if (p.vida <= 0) continue;
+      p.vida -= dt;
+      p.vy -= p.gravedad * dt;
+      p.x += p.vx * dt;
+      p.y = Math.max(0.03, p.y + p.vy * dt);
+      p.z += p.vz * dt;
+      const f = Math.max(0, p.vida / p.total), s = p.tam * (1 + p.crece * (1 - f)) * Math.min(1, f * 2);
+      this.malla.setMatrixAt(i, this.m.makeScale(s, s, s).setPosition(p.x, p.y, p.z));
+    }
+    this.malla.instanceMatrix.needsUpdate = true;
+  }
+}

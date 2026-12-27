@@ -1,0 +1,2 @@
+Música para las corneticas portátiles de los vecinos (.mp3, .ogg o .wav).
+Si está vacía, suena un ritmo sintetizado bajito.

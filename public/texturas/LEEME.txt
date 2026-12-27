@@ -1,0 +1,8 @@
+Pon aquí tus fotos (cuadradas y repetibles, 1024x1024):
+
+  pared.jpg    paredes lisas y de friso. Se tiñe con el color de cada casa: mejor un friso claro o blanco.
+  asfalto.jpg  calles (una repetición cubre 8 m)
+  acera.jpg    aceras (una repetición cubre 4 m)
+
+Con "npm run dev" abierto la página se recarga sola al agregarlas.
+Si falta alguna, el juego usa la textura dibujada por código.
