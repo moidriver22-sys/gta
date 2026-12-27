@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const NCH = 70; // chispas a la vez
+
 /** Humo, polvo, chispas (instancias low-poly) y marcas de caucho en el asfalto. */
 export class Efectos {
   constructor(escena, max = 220) {
@@ -15,6 +17,21 @@ export class Efectos {
       this.malla.setColorAt(i, this.c);
     }
     escena.add(this.malla);
+
+    // Chispas: rayitas encendidas que se estiran hacia donde vuelan
+    this.ch = Array.from({ length: NCH }, () => ({ vida: 0 }));
+    this.iC = 0;
+    this.rayas = new THREE.InstancedMesh(new THREE.BoxGeometry(0.022, 0.022, 1), new THREE.MeshBasicMaterial({ color: 0xffc36a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), NCH);
+    this.rayas.frustumCulled = this.rayas.visible = false;
+    for (let i = 0; i < NCH; i++) this.rayas.setMatrixAt(i, this.m);
+    this.vivas = this.chVivas = 0;
+    this.ligero = false; // en el teléfono salen menos
+    this.q = new THREE.Quaternion();
+    this.d = new THREE.Vector3();
+    this.eje = new THREE.Vector3(0, 0, 1);
+    this.p3 = new THREE.Vector3();
+    this.s3 = new THREE.Vector3();
+    escena.add(this.rayas);
 
     this.nM = 500;
     this.iM = 0;
@@ -48,10 +65,24 @@ export class Efectos {
     Object.assign(this.p[k], { x, y, z, vx: vx + a(), vy: vy + a() * 0.5, vz: vz + a(), tam: tam * (0.7 + Math.random() * 0.6), crece, vida, total: vida, gravedad });
     this.malla.setColorAt(k, this.c.setHex(color));
     this.malla.instanceColor.needsUpdate = true;
+    this.vivas = 1;
+  }
+
+  _chispa(x, y, z, vx, vy, vz, caos) {
+    const a = () => (Math.random() - 0.5) * 2 * caos, k = this.iC;
+    this.iC = (k + 1) % NCH;
+    Object.assign(this.ch[k], { x, y, z, vx: vx + a(), vy: vy + a() * 0.5, vz: vz + a(), vida: 0.22 + Math.random() * 0.35 });
+    this.chVivas = 1;
+  }
+
+  /** Roce contra pared o carrocería: un chorrito de chispas hacia atrás. (vx, vz): a dónde va el que roza. */
+  roce(x, y, z, vx, vz) {
+    for (let i = this.ligero ? 1 : 0; i < 3; i++) this._chispa(x, y, z, vx * 0.45, 1.2, vz * 0.45, 1.6);
+    if (Math.random() < 0.25) this.emitir(x, y, z, { tam: 0.14, crece: 2.4, vida: 0.6, caos: 0.4, color: 0xb9aea2 });
   }
 
   chispas(x, y, z, n) {
-    for (let i = 0; i < n; i++) this.emitir(x, y, z, { vy: 2.5, tam: 0.07, crece: 0, vida: 0.5, color: 0xffc04a, caos: 4, gravedad: 12 });
+    for (let i = 0; i < n * (this.ligero ? 1 : 2); i++) this._chispa(x, y, z, 0, 2.4, 0, 4.5);
     for (let i = 0; i < n / 3; i++) this.emitir(x, y, z, { tam: 0.35, color: 0xb9aea2, caos: 1.5 });
   }
 
@@ -85,10 +116,14 @@ export class Efectos {
 
   actualizar(dt) {
     for (const b of this.balas) if (b.vida > 0 && (b.vida -= dt) <= 0) b.traza.visible = b.boca.visible = false;
+    this._volarChispas(dt);
+    if (!this.vivas) return; // sin nada en el aire no hay nada que mandar a la tarjeta
+    this.vivas = 0;
     for (let i = 0; i < this.max; i++) {
       const p = this.p[i];
       if (p.vida <= 0) continue;
       p.vida -= dt;
+      this.vivas++;
       p.vy -= p.gravedad * dt;
       p.x += p.vx * dt;
       p.y = Math.max(0.03, p.y + p.vy * dt);
@@ -97,5 +132,24 @@ export class Efectos {
       this.malla.setMatrixAt(i, this.m.makeScale(s, s, s).setPosition(p.x, p.y, p.z));
     }
     this.malla.instanceMatrix.needsUpdate = true;
+  }
+
+  _volarChispas(dt) {
+    if (!this.chVivas) { this.rayas.visible = false; return; }
+    this.chVivas = 0;
+    this.rayas.visible = true;
+    for (let i = 0; i < NCH; i++) {
+      const p = this.ch[i];
+      if (p.vida <= 0) continue;
+      p.vida -= dt;
+      this.chVivas++;
+      p.vy -= 14 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.y < 0.03) { p.y = 0.03; p.vy *= -0.4; }
+      const v = this.d.set(p.vx, p.vy, p.vz).length() || 1, l = p.vida > 0 ? Math.min(0.5, v * 0.035) : 0;
+      this.m.compose(this.p3.set(p.x, p.y, p.z), this.q.setFromUnitVectors(this.eje, this.d.divideScalar(v)), this.s3.set(l ? 1 : 0, l ? 1 : 0, l));
+      this.rayas.setMatrixAt(i, this.m);
+    }
+    this.rayas.instanceMatrix.needsUpdate = true;
   }
 }

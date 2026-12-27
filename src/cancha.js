@@ -90,6 +90,17 @@ class Balon {
   }
 }
 
+/** Malla del aro: un cono de hilos que se sacude cuando entra el balón. */
+function red(escena, o) {
+  const p = [], n = 10, P = (i, k) => { const a = ((i + (k % 2) * 0.5) / n) * 6.283, r = RADIO_ARO * (1 - k * 0.12); return [Math.cos(a) * r, -k * 0.13, Math.sin(a) * r]; };
+  for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) p.push(...P(i, k), ...P(i, k + 1), ...P(i, k), ...P(i + (k % 2 ? 1 : -1), k + 1));
+  const l = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), new THREE.LineBasicMaterial({ color: 0xf4f1e8 }));
+  l.position.set(o.x, o.y, o.z);
+  escena.add(l);
+  return { l, t: 0 };
+}
+const PORTERO = { x: K.x + K.largo / 2 - 1.35, z: K.z, ancho: 0.75 };
+
 /** Todo lo que se juega en la cancha: básquet, fútbol y la mesa de caída. */
 export class Juegos {
   constructor(escena, colisiones, npcs, jugador, ui) {
@@ -98,10 +109,29 @@ export class Juegos {
     this.futbol = new Balon(escena, mallaFutbol(), 0.115, 0.6, { x: 36, z: -18.5 });
     this.carga = -1; // -1 sin cargar; si no, segundos cargando el tiro
     this.racha = 0;
-    this.goles = 0;
+    this.goles = this.fallos = 0;
+    this.redes = AROS.map((o) => red(escena, o));
     this.marcaTiro = null;
     this.mesa = new MesaCaida(ui.raiz);
     this._ponerMesa(escena, colisiones, npcs);
+    // El Wilmer ataja en la arquería del este, por las tardes
+    const w = this.portero = npcs.agregar(PORTERO.x, PORTERO.z, 'guion', -Math.PI / 2, vecino(crearAzar(19), { camisa: 0xe8752e, pantalon: 0x1f2126, shorts: true, falda: false, gorra: null, largo: false }));
+    Object.assign(w, { nombre: 'El Wilmer', rol: 'calle', rango: 0.35, guion: (dt) => this._atajar(dt, w), pose: (dt) => { if (w.ataja > 0) w.pj.gesto(dt, 'rendirse', 0.5); else if (w.anda > 0.3) w.pj.caminar(dt, w.anda); else w.pj.apuntar(dt, 0, -0.6); } });
+  }
+
+  /** Sigue el balón de lado a lado; si lo alcanza, lo despeja. */
+  _atajar(dt, w) {
+    const b = this.futbol, P = PORTERO, cerca = Math.abs(b.pos.x - P.x) < 15 && Math.abs(b.pos.z - P.z) < 9 && b.pos.x < P.x + 0.4, viene = b.vel.x > 3;
+    w.ataja = (w.ataja ?? 0) - dt;
+    const meta = viene && P.x - b.pos.x > 3.5 ? w.pos.z : P.z + (cerca ? clamp((viene ? b.pos.z + b.vel.z * Math.max(0, (P.x - b.pos.x) / b.vel.x) : b.pos.z) - P.z, -P.ancho, P.ancho) : 0);
+    const dx = P.x - w.pos.x, dz = meta - w.pos.z, d = Math.hypot(dx, dz) || 0.01, v = Math.min(viene ? 1.4 : 1.3, d * 6); // no llega a todas
+    w.anda = d > 0.05 ? v : 0;
+    if (w.anda) { w.pos.x += (dx / d) * v * dt; w.pos.z += (dz / d) * v * dt; }
+    w.rumbo = -Math.PI / 2;
+    if (!cerca || w.ataja > 0 || Math.hypot(b.pos.x - w.pos.x, b.pos.z - w.pos.z) > 0.42 || b.pos.y > 2) return;
+    w.ataja = 0.7;
+    if (viene) { this.fallos++; this.atajo = true; }
+    b.vel.set(-Math.max(5, b.vel.x * 0.55), 2, (Math.random() - 0.5) * 6);
   }
 
   _ponerMesa(escena, colisiones, npcs) {
@@ -122,7 +152,7 @@ export class Juegos {
       const [a, b, rumbo] = puestos[i], pj = vecino(r, ropa);
       if (i) ponerTrago(pj);
       const n = npcs.agregar(MESA.x + a, MESA.z + b, 'guion', rumbo, pj);
-      Object.assign(n, { firme: true, nombre: i ? 'La vecina Yajaira' : 'Don Chuy', guion: () => {}, pose: (dt) => pj.sentarse(dt, this.t, i === 1) });
+      Object.assign(n, { firme: true, nombre: i ? 'La vecina Yajaira' : 'Don Chuy', guion: () => {}, sentado: true, pose: (dt) => { pj.sentarse(dt, this.t, i === 1); if (!i && this.mesa.gesto > 0) { this.mesa.gesto -= dt; pj.brazos[1].rotation.x = -1.5 - Math.abs(Math.sin(this.t * 8)) * 0.7; } } });
     }
   }
 
@@ -184,6 +214,8 @@ export class Juegos {
   actualizar(dt, entrada, mundo) {
     const J = this.jugador, b = this.basket, f = this.futbol, { ui } = mundo;
     this.t += dt;
+    for (const r of this.redes) if (r.t > 0) { r.t -= dt; const q = Math.max(0, r.t); r.l.scale.set(1 - Math.sin(q * 14) * q * 0.35, 1 + Math.sin(q * 16) * q * 0.7, 1 - Math.cos(q * 14) * q * 0.35); }
+    if (this.atajo) { this.atajo = false; mundo.audio.golpe(f.pos, 1); mundo.voces.frase('El Wilmer', ['¡Aquí no pasa nadie!', '¡Pa fuera!', '¡Esa la vi venir!'][this.fallos % 3]); }
     if (this.mesa.abierta) {
       if (mundo.policia.estrellas) this.mesa.cerrar();
       this.mesa.actualizar(dt, entrada);
@@ -208,7 +240,8 @@ export class Juegos {
     } else if (this.carga >= 0) { this.carga = -1; J.accion = null; }
     ui.medidor(this.carga >= 0 ? this._medida() : null, PUNTO);
 
-    b.actualizar(dt, mundo, () => {
+    b.actualizar(dt, mundo, (aro) => {
+      this.redes[AROS.indexOf(aro)].t = 0.7;
       if (!this.marcaTiro) return;
       const { puntos } = this.marcaTiro;
       this.marcaTiro = null;
@@ -216,6 +249,12 @@ export class Juegos {
       mundo.bolsillo.basket += puntos;
       ui.aviso(`${puntos === 3 ? '¡Triple!' : '¡Cesta!'} Racha de ${this.racha}`, 'bien');
       if (this.racha > 1) mundo.voces.vecino('juego', J.pos);
+      if (this.racha % 3 === 0) { // la gente alrededor celebra y alguien paga la apuesta de honor
+        for (const n of mundo.npcs.lista) if (!n.sentado && Math.hypot(n.pos.x - J.pos.x, n.pos.z - J.pos.z) < 24) n.saluda = 1.3;
+        for (const n of mundo.barrio.ninos) if (n.en === 'juego') n.festeja = 1;
+        mundo.progreso.ganar(3 + this.racha, 1);
+        ui.aviso(`Racha de ${this.racha}: la cancha te aplaude, +$${3 + this.racha}`, 'bien');
+      }
       J.gesto('celebrar', 1, false);
     });
     if (this.marcaTiro && (this.marcaTiro.vence -= dt) <= 0) { this.marcaTiro = null; if (this.racha > 1) ui.aviso('Se acabó la racha'); this.racha = 0; }
@@ -229,7 +268,10 @@ export class Juegos {
     if (era < K.largo / 2 - 0.72 && this.qPrevia >= K.largo / 2 - 0.72 && Math.abs(f.pos.z - K.z) < 0.93 && f.pos.y < 1.12) {
       this.goles++;
       f.vel.multiplyScalar(0.2);
-      ui.aviso(`¡Goool! Van ${this.goles}`, 'bien');
+      const premio = this.goles % 3 === 0 ? 5 : 0;
+      if (premio) mundo.progreso.ganar(premio, 1);
+      for (const n of mundo.barrio.ninos) if (n.en === 'juego') n.festeja = 1;
+      ui.aviso(`¡Goool! Van ${this.goles}${premio ? `: +$${premio}` : ''}`, 'bien');
       mundo.voces.vecino('juego', J.pos);
       setTimeout(() => f.volver(), 1800);
     }

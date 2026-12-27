@@ -17,10 +17,15 @@ npm run dev
 | `src/player.js` | Jugador y cámara |
 | `src/police.js` | PoliCarabobo: sospecha, estrellas, rondas, patrullas, oficiales a pie, arresto y armas (`FUEGO`: qué usan en cada nivel) |
 | `src/party.js` | Las rumbas (`RUMBAS`): lugar, género, luces y bailarines |
-| `src/npc.js` | Tráfico y peatones |
+| `src/npc.js` | La gente: rondas, bailes y reacciones (correr, agacharse, mirar, manos arriba, volver a lo suyo) |
+| `src/trafico.js` | Carros, motos, bicis y autobuses: seguir al de adelante, rebasar, orillarse y reaccionar |
+| `src/rutina.js` | Cuánta vida hay en cada sitio según la hora (`TABLA`) |
+| `src/ambiente.js` | Gaviotas, perros, polvo, hojas y polillas |
+| `src/mandados.js` | Mandados de los vecinos y carreras de mototaxi |
+| `src/progreso.js` | Respeto (`NIVELES_RESPETO`), multas, cuentas y guardado de la partida |
 | `src/characters.js` | Muñeco articulado y sus animaciones |
 | `src/modelos.js` | Modelos 3D de motos y carros |
-| `src/audio.js` | Mezcla general, sirenas, corneta y choques |
+| `src/audio.js` | Mezcla general, ambiente de cada zona (`_ambiente`), pasos, sirenas, corneta y choques |
 | `src/motores.js` | Sonido de cada motor (`PERFILES`), sintetizado o desde archivo |
 | `src/rumba.js` | Música de las rumbas: qué rota en cada una (`programar`), pistas locales o `RITMOS` sintetizados |
 | `src/puestos.js` | Puestos de comida (`PUESTOS`): despachar por turnos y llevar pedidos |
@@ -73,7 +78,7 @@ En iPhone el navegador no permite pantalla completa a una página: usa Compartir
 - Derecha: botones según lo que estés haciendo. **Acciones** abre todo lo del barrio; si algo queda lejos, lo marca en azul en el mapa.
 - Junto al mapa: pausa, pantalla completa y mostrar u ocultar los controles.
 
-Calidad (portada): **Móvil / Fluido**, **Normal** y **Alto**. En teléfonos arranca en Móvil. Los valores están en `NIVELES`, en `src/calidad.js`.
+Calidad (portada): **Ultra Fluido**, **Normal** y **Alto**. En teléfonos arranca en Ultra Fluido. Los valores están en `NIVELES`, en `src/calidad.js`.
 
 Módulos: `calidad.js` (niveles), `tactil.js` (palanca y botones), `acciones.js` (menú Acciones), `pantalla.js` (giro y pantalla completa).
 

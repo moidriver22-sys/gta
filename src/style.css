@@ -335,3 +335,25 @@ button { touch-action: none; }
 .version span { opacity: 0.75; }
 .portada .version button { display: block; margin: 8px auto 0; font-size: 15px; padding: 12px 16px; min-height: 44px; background: var(--sol); }
 @media (max-height: 520px) { .version { margin-top: 6px; font-size: 12px; } .portada .version button { display: inline-block; margin: 0 0 0 10px; } }
+
+/* ───── Bolso, respeto y balances ───── */
+.bolso { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; font-size: 14px; white-space: nowrap; text-shadow: 0 1px 3px var(--tinta), 0 0 2px var(--tinta); }
+.respeto { display: flex; gap: 8px; align-items: center; }
+.respeto i { width: 56px; height: 5px; background: var(--panel); border-radius: 3px; overflow: hidden; }
+.respeto u { display: block; height: 100%; background: var(--sol); transform-origin: left; }
+.lleva:empty { display: none; }
+.balance { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); min-width: 250px; max-width: calc(100% - 32px); padding: 14px 20px; text-align: center; background: var(--panel); border-radius: 10px; opacity: 0; visibility: hidden; transition: opacity 0.2s ease-out, visibility 0s 0.2s; }
+.balance.visible { opacity: 1; visibility: visible; transition: opacity 0.2s ease-out; }
+.balance.bien { background: #1c6f5b; }
+.balance h2 { font-size: 26px; line-height: 1.1; }
+.balance ul, .preso ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 17px; }
+.preso ul { justify-self: center; margin-top: 18px; line-height: 1.5; }
+.resumen { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin-top: 18px; max-width: 720px; }
+.resumen[hidden], .portada .nueva[hidden] { display: none; }
+.resumen dt { font-size: 18px; font-weight: 700; color: var(--sol); }
+.resumen dd { margin: 0; font-size: 13px; opacity: 0.85; }
+.portada .opciones .nueva.seguro { background: #b3261e; }
+.con-tactil .bolso { top: calc(42px + env(safe-area-inset-top)); font-size: 12px; gap: 10px; }
+.con-tactil .respeto i { width: 40px; }
+@media (max-height: 520px) { .resumen { margin-top: 8px; gap: 4px 16px; } .resumen dt { font-size: 15px; } .resumen dd { font-size: 12px; } .balance { top: 16%; } .balance.visible ~ .avisos { top: 50%; } }
+@media (orientation: portrait) { .con-tactil .bolso { left: auto; right: 10px; top: calc(104px + env(safe-area-inset-top)); transform: none; flex-direction: column; align-items: flex-end; gap: 3px; } }

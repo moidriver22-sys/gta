@@ -16,6 +16,10 @@ export const FRASES = {
   mango: ['¡Déjame uno, vale!', '¡Cuidado con la cabeza!', '¡Esos están pintones!', '¡Ese mango es de hilacha, el mejor!'],
   juego: ['¡Triple, papá!', '¡Naguará, qué cesta!', '¡Golazo!', '¡Ese es mi gallo!'],
   peques: ['¡Pásala, pásala!', '¡Gol!', '¡Te toca a ti!', '¡No se vale!'],
+  chofer: ['¡Mira por dónde vas, chamo!', '¡Epa! ¿Y eso quién me lo paga?', '¡Aprende a manejar, vale!', '¡Me rayaste la nave!', '¡Cónchale, vale, fíjate!'],
+  adios: ['¡Vaya con Dios!', '¡Nos vemos, el mío!', '¡Vuelva cuando quiera!', '¡Cuídate, que la calle está dura!'],
+  gracias: ['¡Eres un sol, mijo!', '¡Dios te lo pague!', '¡Así da gusto, vale!', '¡Con vecinos así, qué más!'],
+  paseo: ['¡Dale suave, que no traigo casco!', '¡Qué brisa tan sabrosa!', '¡Cuidado con ese hueco!', '¡Métele, que voy tarde!'],
   catire: ['Habla claro y rápido, el mío.', 'Aquí nadie ha visto nada.', 'Pilas con la ronda, menor.'],
   quimico: ['Esto es pura chispa, socio.', 'Poquito, que después viene el bajón.'],
 };
@@ -65,6 +69,14 @@ export class Voces {
     return dura;
   }
 
+  /** Una frase exacta (Don Chuy en la mesa, el que pide un mandado), con la misma voz y subtítulo. */
+  frase(quien, texto) {
+    this.ui.dialogo(quien, texto, 1.6 + texto.length * 0.055);
+    if (!this.sintesis || !this.lista?.length || this.audio.mudo || !this.audio.ctx || this.sintesis.speaking) return;
+    this.reposo = 4;
+    this.sintesis.speak(Object.assign(new SpeechSynthesisUtterance(texto), { voice: this.lista[0], lang: this.lista[0].lang, volume: 0.9, pitch: 0.8, rate: 1.05 }));
+  }
+
   /** Un vecino reacciona. Con `ya` interrumpe la espera entre frases. */
   vecino(cat, pos, quien = 'Vecino', ya = true) {
     if (!this.J || (!ya && this.reposo > 0) || this.reposo > 9) return;
@@ -78,7 +90,7 @@ export class Voces {
     if (mundo.jugador.adentro) return;
     const { audio, fiestas, npcs } = mundo;
     if (this.turnoDJ <= 0) {
-      const f = fiestas.find((o) => Math.hypot(o.pos.x - this.J.x, o.pos.z - this.J.z) < 38);
+      const f = fiestas.find((o) => o.suena && Math.hypot(o.pos.x - this.J.x, o.pos.z - this.J.z) < 38);
       this.turnoDJ = f ? 11 + Math.random() * 9 : 2;
       if (f) {
         const propia = CATEGORIA_DJ[f.genero], s = this._decir('DJ', propia && Math.random() < 0.55 ? propia : 'dj', 'dj', f.pos, { alcance: 44, tono: 0.75, ritmo: 1.12 });

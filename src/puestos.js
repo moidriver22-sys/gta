@@ -1,13 +1,16 @@
+import * as THREE from 'three';
 import { Malla, MAT, clamp, crearAzar, letrero } from './utils.js';
 import { alturaSuelo } from './map.js';
 import { vecino } from './characters.js';
+import { entreHoras } from './rutina.js';
 
-/** Los puestos de la calle. rumbo: hacia dónde mira el mostrador. `cosas`: lo que se despacha con 1, 2, 3 y 4. */
+/** Los puestos de la calle. rumbo: hacia dónde mira el mostrador. abre: de qué hora a qué hora. `cosas`: lo que se despacha con 1, 2, 3 y 4. */
 const PUESTOS = [
-  { nombre: 'Empanadas Doña Carmen', dueno: 'Doña Carmen', x: 38, z: 12.2, rumbo: Math.PI, toldo: 0xd9552c, cosas: ['Carne', 'Queso', 'Pollo', 'Malta'], ropa: { falda: true, camisa: 0xf1efe9, largo: true, gorra: null } },
-  { nombre: 'Perros El Gordo', dueno: 'El Gordo', x: -61.6, z: 12.9, rumbo: -Math.PI / 2, toldo: 0xf0b52c, cosas: ['Perro', 'Papitas', 'Salsas', 'Refresco'], ropa: { falda: false, camisa: 0xb3261e, gorra: 0xf1efe9 } },
-  { nombre: 'Empanadas La Porteña', dueno: 'La Porteña', x: -66, z: -132, rumbo: 0, toldo: 0x2f9aa0, cosas: ['Cazón', 'Queso', 'Carne', 'Papelón'], ropa: { falda: true, camisa: 0x2f9aa0, largo: true, gorra: null } },
+  { nombre: 'Empanadas Doña Carmen', dueno: 'Doña Carmen', abre: [5.5, 15.8], pico: [7, 12.5], x: 38, z: 12.2, rumbo: Math.PI, toldo: 0xd9552c, cosas: ['Carne', 'Queso', 'Pollo', 'Malta'], ropa: { falda: true, camisa: 0xf1efe9, largo: true, gorra: null } },
+  { nombre: 'Perros El Gordo', dueno: 'El Gordo', abre: [15.5, 4], pico: [20, 23], x: -61.6, z: 12.9, rumbo: -Math.PI / 2, toldo: 0xf0b52c, cosas: ['Perro', 'Papitas', 'Salsas', 'Refresco'], ropa: { falda: false, camisa: 0xb3261e, gorra: 0xf1efe9 } },
+  { nombre: 'Empanadas La Porteña', dueno: 'La Porteña', abre: [7, 21.5], pico: [12, 18.5], x: -66, z: -132, rumbo: 0, toldo: 0x2f9aa0, cosas: ['Cazón', 'Queso', 'Carne', 'Papelón'], ropa: { falda: true, camisa: 0x2f9aa0, largo: true, gorra: null } },
 ];
+const hora = (h) => `${Math.floor((h + 11) % 12) + 1}${h % 1 ? ':30' : ''} ${h < 12 ? 'de la mañana' : 'de la tarde'}`;
 const TANDA = 6; // pedidos por turno
 const GRACIAS = ['¡Dios se lo pague!', '¡Buenísima esa vaina!', '¡Así es que es!', '¡Quédese con el vuelto!'];
 
@@ -23,6 +26,13 @@ function carrito(p) {
   const t = letrero(p.nombre.toUpperCase(), 1.9, 0.34, { fondo: '#fff4d8', tinta: '#8a1f18' });
   t.position.set(0, Y + 0.45, 0.41);
   g.add(t);
+  // Cerrado: una lona tapa el mostrador. Abierto: un bombillo bajo el toldo
+  const l = new Malla(), b = new Malla();
+  l.caja(2.06, 0.5, 0.9, 0, Y + 1.24, 0, 0x3f6f9a).caja(2.12, 0.05, 0.96, 0, Y + 1.02, 0, 0x2f587d).caja(2.07, 0.03, 0.91, 0, Y + 1.3, 0, 0xe9e4da);
+  b.geo(new THREE.SphereGeometry(0.06, 10, 8), 0xffe9b8, 0.1, Y + 2.2, 0);
+  g.lona = l.malla(MAT.color, true);
+  g.foco = b.malla(MAT.luz, false);
+  g.add(g.lona, g.foco);
   return g;
 }
 
@@ -34,7 +44,7 @@ export class Puestos {
     this.abierto = null; // puesto en el que está trabajando
     this.pedido = null; // { x, z, paga, queda, total }
     const r = crearAzar(63);
-    this.lista = PUESTOS.map((p) => {
+    this.lista = PUESTOS.map((p, i) => {
       const s = Math.sin(p.rumbo), k = Math.cos(p.rumbo), en = (a, b) => ({ x: p.x + a * k + b * s, z: p.z - a * s + b * k });
       const g = carrito(p);
       g.position.set(p.x, alturaSuelo(p.x, p.z) - 0.15, p.z);
@@ -44,8 +54,10 @@ export class Puestos {
       colisiones.agregar(p.x - a[0], p.x + a[0], p.z - a[1], p.z + a[1], 1.4, true);
       const poner = (q, rumbo, pj) => Object.assign(npcs.agregar(q.x, q.z, 'guion', rumbo, pj), { firme: true, guion: () => {} });
       poner(en(-0.55, -0.95), p.rumbo, vecino(r, p.ropa)).nombre = p.dueno;
-      const cliente = poner(en(-0.5, 1.15), p.rumbo + Math.PI, vecino(r));
-      return { ...p, atras: en(0.55, -0.95), frente: en(0.6, 1.1), cliente };
+      const rol = `puesto:${i}`, dueno = npcs.lista.at(-1), fila = [[-0.5, 1.15], [-0.62, 2], [0.45, 2.5]].map(([a, b]) => Object.assign(poner(en(a, b), p.rumbo + Math.PI, vecino(r)), { firme: false, rol, extra: true }));
+      Object.assign(dueno, { rol, rango: 0 });
+      fila.forEach((n, k) => { n.rango = 0.2 + k * 0.28; });
+      return { ...p, g, abierto: true, cliente: fila[0], fila, atras: en(0.55, -0.95), frente: en(0.6, 1.1) };
     });
     const el = this.el = document.createElement('section');
     el.className = 'puesto';
@@ -54,12 +66,24 @@ export class Puestos {
     el.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b) { e.preventDefault(); this._tocar(b.dataset.que); } });
   }
 
+  /** Cuánta gente hay comprando (0 = cerrado). La hora pico llena la fila. */
+  clientela(i, h) { const p = PUESTOS[i]; return !entreHoras(h, ...p.abre) ? 0 : entreHoras(h, ...p.pico) ? 1 : 0.45; }
+
+  horario(h) {
+    this.lista.forEach((p, i) => {
+      p.abierto = this.clientela(i, h) > 0 || this.abierto === p;
+      p.g.lona.visible = !p.abierto;
+      p.g.foco.visible = p.abierto && (h > 17.8 || h < 6.4);
+    });
+  }
+
   opcion({ jugador: J, policia }) {
     if (J.vehiculo) return null;
     const e = this.pedido;
     if (e) { const d = Math.hypot(e.x - J.pos.x, e.z - J.pos.z); if (d < 2.2) return { d: d * 0.5, texto: 'Entregar el pedido', hacer: () => this._entregar() }; }
     const p = this.lista.find((o) => Math.min(Math.hypot(o.frente.x - J.pos.x, o.frente.z - J.pos.z), Math.hypot(o.atras.x - J.pos.x, o.atras.z - J.pos.z)) < 1.8);
     if (!p) return null;
+    if (!p.abierto) return { d: 1.2, texto: `${p.nombre}: abre a las ${hora(p.abre[0])}`, hacer: () => {} };
     if (policia.estrellas > 0) return { d: 1.2, texto: `${p.dueno}: «Así no me traigas problemas»`, hacer: () => {} };
     return { d: 1.2, texto: `Trabajar en ${p.nombre}`, hacer: () => this._abrir(p) };
   }
@@ -111,7 +135,7 @@ export class Puestos {
     if (t.faltan.length) { this._pintar(); return; }
     const propina = !t.error && t.queda > t.dura * 0.45 ? 2 : 0, paga = 2 + t.pide.length + propina;
     t.ganado += paga;
-    this.mundo.bolsillo.plata += paga;
+    this.mundo.progreso.ganar(paga);
     audio.caja();
     this.ui.dialogo('Cliente', propina ? GRACIAS[t.hechos % GRACIAS.length] : 'Gracias, vale.', 1.6);
     this._sigue();
@@ -121,6 +145,7 @@ export class Puestos {
     if (++this.turno.hechos < TANDA) { this._otro(); return; }
     this.ui.aviso(`Turno terminado: ganaste $${this.turno.ganado}`, 'bien');
     this.turno = null;
+    this.mundo.progreso.sumar(2);
     this._pintar();
   }
 
@@ -134,7 +159,7 @@ export class Puestos {
 
   _entregar() {
     const e = this.pedido, propina = e.queda > e.total * 0.4 ? Math.round(e.paga * 0.35) : 0;
-    this.mundo.bolsillo.plata += e.paga + propina;
+    this.mundo.progreso.ganar(e.paga + propina, 2);
     this.pedido = null;
     this.mundo.jugador.gesto('entregar', 0.7);
     this.mundo.audio.caja();

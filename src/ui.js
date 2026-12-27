@@ -6,18 +6,18 @@ import { TEXTO, vigilarVersion } from './version.js';
 
 const ESTRELLA = '<svg viewBox="0 0 24 24"><path d="M12 1.6l3.1 6.8 7.4.8-5.5 5 1.5 7.3L12 17.8l-6.5 3.7L7 14.2 1.500 9.200l7.4-.8z"/></svg>';
 const CONTROLES = [
-  ['A pie', [['WASD', 'caminar'], ['Shift', 'correr'], ['Espacio', 'saltar o trepar'], ['C', 'agacharse (sigilo)'], ['E', 'acción (o clic)'], ['F', 'subir a moto o carro']]],
+  ['A pie', [['WASD', 'caminar'], ['Shift', 'correr'], ['Espacio', 'saltar o trepar'], ['C', 'agacharse (sigilo)'], ['V', 'saludar o celebrar'], ['E', 'acción (o clic)'], ['F', 'subir a moto o carro']]],
   ['Hierro', [['Q', 'sacar o guardar'], ['Clic', 'disparar'], ['Clic der.', 'apuntar'], ['R', 'recargar']]],
   ['Manejando', [['WASD', 'acelerar y girar'], ['Espacio', 'freno de mano'], ['Shift', 'caballito (KLR / DR)'], ['H', 'corneta'], ['R', 'provocar'], ['F', 'bajarse']]],
-  ['General', [['G', 'encargo'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['Tab', 'ocultar ayuda']]],
+  ['General', [['G', 'encargo'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['Tab', 'ocultar ayuda']]],
 ];
 /** Botones de la pantalla: [tecla, código, texto, dónde ('pie' | 'manejo' | '' en ambos), dato que muestra]. */
 const BOTONES = [
   ['F', 'KeyF', 'Bajarse', 'manejo'], ['H', 'KeyH', 'Corneta', 'manejo'], ['R', 'KeyR', 'Provocar', 'manejo', null, true],
   ['E', 'KeyE', 'Acción', 'pie', 'accion'], ['Q', 'KeyQ', 'Glock', 'pie', 'glock'], ['G', 'KeyG', 'Encargo', '', 'encargo'],
-  ['B', 'KeyB', 'Trabajar', 'pie'], ['X', 'KeyX', 'Trato', 'pie', 'paquetes'],
+  ['N', 'KeyN', 'Mandado', '', 'mandado'], ['B', 'KeyB', 'Trabajar', 'pie'], ['X', 'KeyX', 'Trato', 'pie', 'paquetes'],
   ['1', 'Digit1', 'Mango', 'pie', 'mangos'], ['2', 'Digit2', 'Birra', 'pie', 'birras'], ['3', 'Digit3', 'Chispa', 'pie', 'chispas'],
-  ['C', 'KeyC', 'Agachar', 'pie', 'agachado'], ['V', 'KeyV', 'Celebrar', 'pie'], ['T', 'KeyT', 'Hora', ''], ['Z', 'KeyZ', 'Ratón', '', 'raton'],
+  ['C', 'KeyC', 'Agachar', 'pie', 'agachado'], ['V', 'KeyV', 'Saludar', 'pie'], ['T', 'KeyT', 'Hora', ''], ['Z', 'KeyZ', 'Ratón', '', 'raton'],
 ];
 const MEDIO = 160; // medio lado del plano, en metros
 const ESCALA = 3; // px por metro del plano guardado
@@ -36,6 +36,8 @@ export class UI {
         <p class="estado"></p>
       </div>
       <div class="datos"><b class="hora"></b><span class="momento"></span><b class="plata"></b><b class="gana"></b><b class="balas"></b></div>
+      <div class="bolso"><p class="respeto"><b></b><i><u></u></i></p><p class="lleva"></p></div>
+      <div class="balance" role="status"><h2></h2><ul></ul></div>
       <section class="encargo" aria-label="Encargo"><h2></h2><ol></ol><p></p><div class="avance"><i></i></div></section>
       <div class="viaje"></div>
       <div class="mira"><i></i></div>
@@ -50,7 +52,7 @@ export class UI {
       <div class="vida" role="img" aria-label="Vida"><i></i></div>
       <div class="aire" role="img" aria-label="Aire para correr"><i></i></div>
       <canvas class="mini" width="360" height="360"></canvas>
-      <div class="preso"><p></p><span></span></div>
+      <div class="preso"><p></p><span></span><ul></ul></div>
       <div class="sistema"><button type="button" data-que="pausa" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><button type="button" data-que="completa" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button><button type="button" data-que="tocar" aria-label="Mostrar u ocultar los controles"><svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><circle cx="17" cy="9" r="2.5"/><circle cx="18" cy="17" r="1.5"/></svg></button></div>
       <div class="telon"></div>
       <div class="portada">
@@ -62,13 +64,15 @@ export class UI {
           <div class="calidad" role="group" aria-label="Calidad">${Object.entries(NIVELES).map(([k, n]) => `<button type="button" data-calidad="${k}">${n.nombre}</button>`).join('')}</div>
           <button type="button" class="tocar"></button>
           <button type="button" class="completa"></button>
+          <button type="button" class="nueva" hidden>Partida nueva</button>
         </div>
+        <dl class="resumen"></dl>
         <p class="version"><span>${TEXTO}</span></p>
       </div>`;
     const q = (s) => raiz.querySelector(s);
     this.el = {
       ayuda: q('.ayuda'), estrellas: [...raiz.querySelectorAll('.estrellas svg')], cajaE: q('.estrellas'), cuerpo: q('.cuerpo'), escondite: q('.escondite'), barra: q('.escondite i'), estado: q('.estado'),
-      avisos: q('.avisos'), accion: q('.accion'), tablero: q('.tablero'), nombre: q('.nombre'), vel: q('.vel b'), aguja: q('.aguja i'), portada: q('.portada'), boton: q('.portada button'), titulo: q('.portada h1'), preso: q('.preso'), finT: q('.preso p'), finS: q('.preso span'), vida: q('.vida'), vidaI: q('.vida i'), sangre: q('.sangre'),
+      avisos: q('.avisos'), accion: q('.accion'), tablero: q('.tablero'), nombre: q('.nombre'), vel: q('.vel b'), aguja: q('.aguja i'), portada: q('.portada'), boton: q('.portada button'), titulo: q('.portada h1'), preso: q('.preso'), finT: q('.preso p'), finS: q('.preso span'), finL: q('.preso ul'), resT: q('.respeto b'), resI: q('.respeto u'), lleva: q('.lleva'), balance: q('.balance'), nueva: q('.nueva'), resumen: q('.resumen'), vida: q('.vida'), vidaI: q('.vida i'), sangre: q('.sangre'),
       hora: q('.hora'), momento: q('.momento'), plata: q('.plata'), gana: q('.gana'), discrecion: q('.discrecion'), disT: q('.discrecion p'), disI: q('.discrecion i'), balas: q('.balas'), encargo: q('.encargo'), encT: q('.encargo h2'), encL: q('.encargo ol'), encP: q('.encargo p'), encA: q('.encargo .avance'), viaje: q('.viaje'),
       mira: q('.mira'), medidor: q('.medidor'), medI: q('.medidor i'), medB: q('.medidor b'), dialogo: q('.dialogo'), aire: q('.aire'), aireI: q('.aire i'), telon: q('.telon'), nota: q('.nota'), opciones: q('.opciones'), tocar: q('.opciones .tocar'), completa: q('.opciones .completa'), sistema: q('.sistema'), botones: q('.botones'),
     };
@@ -98,13 +102,21 @@ export class UI {
   /** Texto para teclado o para pantalla táctil. */
   segun(teclado, dedos) { return this.tactil ? dedos : teclado; }
 
-  /** al: { calidad(nivel), tocar(), completa(), pausa() } */
+  /** al: { calidad(nivel), tocar(), completa(), pausa(), nueva() } */
   conectar(al) {
     this.el.opciones.addEventListener('click', (e) => {
       e.stopPropagation(); // tocar una opción no arranca el juego
       const b = e.target.closest('button');
       if (!b) return;
+      if (b === this.el.nueva) { // hay que tocarlo dos veces: borra lo ganado
+        if (b.classList.contains('seguro')) return al.nueva();
+        b.classList.add('seguro');
+        b.textContent = '¿Seguro? Toca otra vez';
+        setTimeout(() => { b.classList.remove('seguro'); b.textContent = 'Partida nueva'; }, 3500);
+        return undefined;
+      }
       if (b.dataset.calidad) al.calidad(b.dataset.calidad); else if (b === this.el.tocar) al.tocar(); else al.completa();
+      return undefined;
     });
     this.el.sistema.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) al[b.dataset.que](); });
   }
@@ -120,6 +132,25 @@ export class UI {
     c.textContent = completa ? 'Salir de pantalla completa' : 'Pantalla completa';
     sistema.classList.toggle('visible', tactil || aparato);
     nota.textContent = tactil ? 'Palanca a la izquierda, botones a la derecha. Desliza para mirar' : 'Usa teclado, ratón y audífonos';
+  }
+
+  /** El resumen de la partida guardada, en la portada y en la pausa. */
+  partida(p) {
+    const hay = p.retomada || Object.values(p.cuentas).some(Boolean);
+    this.el.nueva.hidden = this.el.resumen.hidden = !hay;
+    if (p.retomada && this.raiz.classList.contains('en-portada')) this.el.boton.textContent = 'Seguir la partida';
+    this.el.resumen.innerHTML = p.resumen.map(([v, t]) => `<div><dt>${v}</dt><dd>${t}</dd></div>`).join('');
+  }
+
+  /** Un cartel corto con las cuentas de lo que acaba de pasar. */
+  balance(titulo, lineas, tipo = '') {
+    const b = this.el.balance;
+    b.firstChild.textContent = titulo;
+    b.lastChild.innerHTML = lineas.map((l) => `<li>${l}</li>`).join('');
+    b.className = `balance visible ${tipo}`;
+    clearTimeout(this.finBalance);
+    this.finBalance = setTimeout(() => b.classList.remove('visible'), 4600);
+    this.alAvisar?.(tipo);
   }
 
   /** Se va a negro, corre `hacer` y vuelve. */
@@ -150,7 +181,7 @@ export class UI {
   _clase(k, c, si) { const m = `${k}.${c}`; if (this.memo[m] !== si) { this.memo[m] = si; this.el[k].classList.toggle(c, si); } }
 
   /** Datos, encargo, mira y botones. */
-  _extras({ jugador: J, bolsillo: b, armas, encargos, ciclo, hayOpcion, suelto, tratos }) {
+  _extras({ jugador: J, bolsillo: b, armas, encargos, ciclo, hayOpcion, suelto, tratos, progreso, mandados }) {
     const e = this.el, m = !!J.vehiculo, t = encargos.tarea, u = this.boton;
     this._texto('hora', ciclo.reloj);
     this._texto('momento', ciclo.momento);
@@ -165,6 +196,11 @@ export class UI {
       }
     }
     this._texto('plata', `$${b.plata}`);
+    this._texto('resT', progreso.rango);
+    e.resI.style.transform = `scaleX(${progreso.avance.toFixed(3)})`;
+    const L = [[b.mangos, 'mango'], [b.birras, 'birra'], [b.chispas, 'chispa'], [b.paquetes, 'paquete']].filter(([n]) => n).map(([n, s]) => `${n} ${s}${n > 1 ? 's' : ''}`);
+    if (armas.tiene) L.push(`Glock ${armas.balas + armas.reserva}`);
+    this._texto('lleva', L.join(' · '));
     const D = tratos.discrecion;
     this._clase('discrecion', 'visible', D !== null);
     if (D !== null) {
@@ -197,6 +233,7 @@ export class UI {
     this._clase('botones', 'suelto', suelto);
     const pon = (k, texto, on, off = false) => { const q = `${k}|${texto}|${on}|${off}`; if (this.memo[`b${k}`] === q) return; this.memo[`b${k}`] = q; u[k].lastChild.textContent = texto; u[k].classList.toggle('on', on); u[k].classList.toggle('nada', off); };
     pon('glock', armas.tiene ? `${armas.balas + armas.reserva}` : 'no tienes', armas.enMano, !armas.tiene);
+    pon('mandado', mandados.actual ? 'en curso' : mandados.viaje ? 'carrera' : 'buscar', !!(mandados.actual || mandados.viaje));
     pon('encargo', t ? 'dejar' : 'aceptar', !!t);
     for (const k of ['mangos', 'birras', 'chispas']) pon(k, `${b[k]}`, false, !b[k]);
     pon('paquetes', b.paquetes ? `${b.paquetes}` : 'buscar'); // sin mercancía guía a donde se consigue
@@ -217,8 +254,9 @@ export class UI {
   }
 
   /** Pantalla de cierre: 'preso', 'herido' o '' para quitarla. */
-  fin(como) {
-    const { preso, finT, finS } = this.el;
+  fin(como, perdido = []) {
+    const { preso, finT, finS, finL } = this.el;
+    if (como) finL.innerHTML = perdido.map((l) => `<li>${l}</li>`).join('');
     preso.classList.toggle('visible', !!como);
     preso.classList.toggle('herido', como === 'herido');
     if (como === 'preso') { finT.textContent = 'Te agarraron'; finS.textContent = 'PoliCarabobo te soltó frente a la cancha'; }

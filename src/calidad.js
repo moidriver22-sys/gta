@@ -3,7 +3,7 @@ export const NIVELES = {
   // px: resolución por punto de pantalla · sombra: tamaño del mapa, radio en metros y cada cuántos cuadros se rehace
   // menuda: si molduras, macetas y demás detalles también echan sombra
   // lejos / niebla: hasta dónde se ve · gente: fracción de peatones y bailarines · luces: puntuales que quedan prendidas
-  movil: { nombre: 'Móvil / Fluido', px: 1.25, sombra: [1024, 24, 2], menuda: false, lejos: 290, niebla: [75, 275], gente: 0.5, verGente: 60, verCarros: 110, verFiesta: 90, salto: 3, trafico: 4, rutas: 1, luces: { fiesta: 0, poste: 1 }, mapa: 3 },
+  movil: { nombre: 'Ultra Fluido', px: 1.25, sombra: [1024, 24, 2], menuda: false, lejos: 290, niebla: [75, 275], gente: 0.5, verGente: 60, verCarros: 110, verFiesta: 90, salto: 3, trafico: 4, rutas: 1, luces: { fiesta: 0, poste: 1 }, mapa: 3 },
   normal: { nombre: 'Normal', px: 1.5, sombra: [2048, 58, 1], menuda: true, lejos: 900, niebla: [170, 820], gente: 1, verGente: 120, verCarros: 260, verFiesta: 400, salto: 2, trafico: 7, rutas: 2, luces: { fiesta: 3, poste: 3 }, mapa: 1 },
   alto: { nombre: 'Alto', px: 2, sombra: [4096, 78, 1], menuda: true, lejos: 900, niebla: [170, 820], gente: 1, verGente: 170, verCarros: 400, verFiesta: 400, salto: 1, trafico: 9, rutas: 2, luces: { fiesta: 3, poste: 3 }, mapa: 1 },
 };
@@ -46,11 +46,12 @@ export class Calidad {
     // Lo que queda detrás de la niebla no se dibuja; el cielo se encoge para caber y se ve igual
     camara.cam.far = N.lejos;
     camara.cam.updateProjectionMatrix();
-    [escena.fog.near, escena.fog.far] = N.niebla;
+    ciclo.niebla = N.niebla;
     domo.scale.setScalar(Math.min(1, N.lejos / 720));
 
     npcs.limitar(N.gente);
     npcs.ver = N.verGente;
+    this.s.audio.ligero = this.s.ambiente.ligero = this.s.efectos.ligero = nivel === 'movil';
     npcs.salto = N.salto;
     vehiculos.ver = N.verCarros;
     trafico.limitar(N.trafico, jugador.pos);

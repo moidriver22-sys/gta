@@ -274,7 +274,7 @@ export class Vehiculo {
 
   actualizar(dt, mundo) {
     const { colisiones, efectos } = mundo, e = this.esp, c = this.ctrl;
-    this.golpe = 0;
+    this.golpe = this.roza = 0;
     this.golpeA = null;
     if (!this.conductor && !this.enAire && this.rapidez < 0.05 && Math.abs(this.susp) < 0.002) {
       this.vel.set(0, 0, 0);
@@ -388,7 +388,7 @@ export class Vehiculo {
     // Caucho, humo y polvo
     if (P.polvo && !this.enAire && rap > 4) {
       this.vSusp += (Math.random() - 0.5) * P.salto * Math.min(1, rap / 12) * mitiga * dt * 30;
-      if (this.grupo.visible && Math.random() < Math.min(16, rap) * dt) efectos.emitir(this.pos.x + s * this.ejeTras.z + (Math.random() - 0.5) * this.esp.radio, this.pos.y + 0.12, this.pos.z + k * this.ejeTras.z, { tam: 0.2, crece: 2.6, vida: 0.9, vy: 0.5, color: P.polvo });
+      if (this.grupo.visible && Math.random() < Math.min(16, rap) * dt) efectos.emitir(this.pos.x + s * this.ejeTras.z + (Math.random() - 0.5) * this.esp.radio, this.pos.y + 0.12, this.pos.z + k * this.ejeTras.z, { vx: -s * rap * 0.08 + 0.5, vz: -k * rap * 0.08, tam: 0.16 + rap * 0.008, crece: 3.4, vida: 1.1, vy: 0.5, color: P.polvo });
     }
     const quema = c.gas > 0 && c.mano && rap < 9;
     if (!this.enAire && (this.derrapando > 0.12 || (c.mano && rap > 5) || quema)) {
@@ -436,6 +436,8 @@ export class Vehiculo {
         this.vel.x -= h.nx * vn * 1.22;
         this.vel.z -= h.nz * vn * 1.22;
         if (-vn > this.golpe) { this.golpe = -vn; this.golpeA = null; }
+        const t = Math.abs(this.vel.x * h.nz - this.vel.z * h.nx); // lo que corre de lado contra la pared
+        if (t > 4 && t > this.roza) { this.roza = t; const p = this.rozaEn ??= { x: 0, y: 0, z: 0 }; p.x = this.pos.x + s * o - h.nx * this.esp.radio; p.y = this.pos.y + 0.45; p.z = this.pos.z + k * o - h.nz * this.esp.radio; }
       }
       // La pared endereza el vehículo en vez de dejarlo clavado
       this.rumbo += clamp(o * (h.nx * k - h.nz * s) * h.pen * 0.6, -0.06, 0.06);
@@ -527,6 +529,8 @@ export class Vehiculos {
       }
     }
     if (!peor) return;
+    const corre = Math.hypot(b.vel.x - a.vel.x, b.vel.z - a.vel.z), mas = a.rapidez > b.rapidez ? a : b;
+    if (corre > 4 && corre > mas.roza) { mas.roza = corre; const p = mas.rozaEn ??= { x: 0, y: 0, z: 0 }; p.x = a.pos.x + Math.sin(a.rumbo) * peor.oa + peor.nx * a.esp.radio; p.y = a.pos.y + 0.5; p.z = a.pos.z + Math.cos(a.rumbo) * peor.oa + peor.nz * a.esp.radio; }
     const { pen, nx, nz, oa, ob } = peor, M = a.esp.masa + b.esp.masa, fa = b.esp.masa / M, fb = a.esp.masa / M;
     a.pos.x -= nx * pen * fa; a.pos.z -= nz * pen * fa;
     b.pos.x += nx * pen * fb; b.pos.z += nz * pen * fb;

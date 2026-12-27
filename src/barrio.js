@@ -3,6 +3,7 @@ import { Malla, MAT, crearAzar, letrero, dampAngulo, clamp } from './utils.js';
 import { alturaSuelo, LUGARES } from './map.js';
 import { vecino, peque, ponerTrago } from './characters.js';
 import { silla } from './obra.js';
+import { entreHoras } from './rutina.js';
 
 /** Esquinas de las calles principales: por ahí van los autobuses y el camión del aseo. */
 const PRINCIPALES = 'abcdfghiklno';
@@ -28,12 +29,12 @@ export class Barrio {
     this._bolsas();
     this._tertulias(mundo);
     this._ninos();
-    mundo.npcs.alAsustar = (x, z, radio) => { for (const n of this.ninos) if (Math.hypot(n.x - x, n.z - z) < radio + 25) this.miedo = 22; };
+    mundo.npcs.oyentes.push((x, z, radio) => { for (const n of this.ninos) if (Math.hypot(n.x - x, n.z - z) < radio + 25) this.miedo = 22; });
   }
 
   // ───────── Autobuses, aseo y ciclistas ─────────
   _servicios({ trafico, jugador }) {
-    this.cupos = [['bus', 2, PRINCIPALES], ['aseo', 1, PRINCIPALES], ['bici', 2, null]];
+    this.cupos = [['bus', 2, PRINCIPALES, 2], ['aseo', 1, PRINCIPALES, 1], ['bici', 2, null, 2]]; // modelo, cuántos ahora, por dónde, cuántos como mucho
     for (const [m, n, red] of this.cupos) for (let i = 0; i < n; i++) trafico.agregar(m, jugador.pos, 25, red);
     this.repone = 0;
   }
@@ -42,15 +43,23 @@ export class Barrio {
   limitar(n, { trafico, jugador }) {
     for (const c of this.cupos) {
       if (c[0] === 'aseo') continue;
-      c[1] = n;
+      c[1] = c[3] = n;
       const faltan = trafico.recortar(n, jugador.pos, (t) => t.v.modelo === c[0]);
       for (let i = 0; i < faltan; i++) trafico.agregar(c[0], jugador.pos, 45, c[2]);
     }
   }
 
+  /** El aseo pasa de mañana y al caer la noche; los autobuses descansan de madrugada. */
+  horario(h, bus) {
+    const van = { bus: bus > 0.05, aseo: entreHoras(h, 5.5, 11) || entreHoras(h, 18, 23), bici: entreHoras(h, 5.5, 22) };
+    for (const c of this.cupos) c[1] = van[c[0]] ? c[3] : 0;
+    this.cupoNinos = h < 12.5 ? 2 : h < 14 ? 3 : 5; // de mañana casi todos están en la escuela
+  }
+
   _reponer(dt, { trafico, jugador }) { // si te llevas uno, al rato sale otro
-    if ((this.repone += dt) < 40) return;
+    if ((this.repone += dt) < 15) return;
     this.repone = 0;
+    for (const [m, n] of this.cupos) if (m !== 'aseo' || !this.pila) trafico.recortar(n, jugador.pos, (t) => t.v.modelo === m, 80);
     for (const [m, n, red] of this.cupos) if (trafico.lista.filter((t) => t.v.modelo === m).length < n) trafico.agregar(m, jugador.pos, 80, red);
   }
 
@@ -68,7 +77,7 @@ export class Barrio {
       const cola = [0, 1].map((i) => {
         const casa = { x: x - s * i * 0.9 + fx * 0.25, z: z - k * i * 0.9 + fz * 0.25 }, n = npcs.agregar(casa.x, casa.z, 'guion', rumbo + Math.PI / 2);
         n.guion = (dt) => this._pasajero(n, dt);
-        return Object.assign(n, { casa, sube: null, vuelve: 0 });
+        return Object.assign(n, { casa: { ...casa, giro: n.rumbo }, rol: 'bus', sube: null, vuelve: 0 });
       });
       return { x, z, rumbo, s, k, cola };
     });
@@ -172,7 +181,7 @@ export class Barrio {
   _tertulias({ npcs, audio }) {
     const m = new Malla(), r = this.r;
     this.led = new THREE.MeshBasicMaterial({ color: 0xff2fa0 });
-    audio.puestos = TERTULIAS.map(({ x, z, ritmos }) => ({ x, z, ritmos }));
+    this.corneticas = audio.puestos = TERTULIAS.map(({ x, z, ritmos }) => ({ x, z, ritmos, animo: 1 }));
     for (const T of TERTULIAS) {
       const s = Math.sin(T.rumbo), k = Math.cos(T.rumbo), P = (a, b) => [T.x + a * k + b * s, T.z - a * s + b * k], y = alturaSuelo(T.x, T.z);
       const [mx, mz] = P(0, 0.35);
@@ -193,12 +202,12 @@ export class Barrio {
         silla(m, px, y, pz, giro, [0xf2f1ec, 0xb8402f, 0x2f6da8][i]);
         if (i !== 1) ponerTrago(pj);
         const n = npcs.agregar(px, pz, 'guion', giro, pj);
-        Object.assign(n, { casa: { x: px, z: pz, giro }, guion: (dt, _, mu) => this._sentado(n, dt, mu), pose: (dt) => { if (n.anda) pj.caminar(dt, n.anda); else pj.sentarse(dt, this.t, i !== 1); } });
+        Object.assign(n, { rol: 'tertulia', sentado: true, guion: (dt, _, mu) => this._sentado(n, dt, mu), pose: (dt) => { if (n.anda) pj.caminar(dt, n.anda); else pj.sentarse(dt, this.t, i !== 1); } });
       }
       const [bx, bz] = P(-1.75, 0.95);
       const n = npcs.agregar(bx, bz, 'guion', T.rumbo - 2.2), trago = ponerTrago(n.pj);
       trago.visible = r.si(0.7);
-      Object.assign(n, { casa: { x: bx, z: bz, giro: T.rumbo - 2.2 + Math.PI }, guion: (dt, _, mu) => this._sentado(n, dt, mu), pose: (dt) => { if (n.anda) n.pj.caminar(dt, n.anda); else n.pj.bailar(dt, this.t * 1.55, 3); } });
+      Object.assign(n, { rol: 'tertulia', casa: { x: bx, z: bz, giro: T.rumbo - 2.2 + Math.PI }, guion: (dt, _, mu) => this._sentado(n, dt, mu), pose: (dt) => { if (n.anda) n.pj.caminar(dt, n.anda); else n.pj.bailar(dt, this.t * 1.55, 3); } });
     }
     this.escena.add(m.malla(MAT.color, true, 0.6));
   }
@@ -243,7 +252,10 @@ export class Barrio {
     if (cerca && (policia.estrellas > 0 || armas.enMano)) this.miedo = 14;
     this.miedo -= dt;
     const seVan = this.miedo > 0 || ciclo.hora < 6.6 || ciclo.hora > 20.5, visto = !J.adentro && Math.hypot(J.pos.x - 27, J.pos.z + 18) < 110;
+    if (this.ninos[this.quien].en !== 'juego') { const i = this.ninos.findIndex((n) => n.en === 'juego'); if (i >= 0) { this.quien = i; b.f = 1; } }
+    const todosSeVan = seVan;
     this.ninos.forEach((n, i) => {
+      const seVan = todosSeVan || i >= (this.cupoNinos ?? 5);
       if (seVan && n.en === 'juego') { n.en = 'sale'; n.meta = null; }
       else if (!seVan && n.en === 'casa') { Object.assign(n, { en: 'juego', x: this.salida.x, z: this.salida.z, meta: null }); }
       else if (!seVan && n.en === 'sale') n.en = 'juego';

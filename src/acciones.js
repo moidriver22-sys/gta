@@ -2,22 +2,24 @@
 const CERCA = 2.4;
 
 export class Acciones {
-  /** s: { entrada, mapa, contactos, mangos, interiores, juegos, fiestas, puestos, tratos } */
+  /** s: { entrada, mapa, contactos, mangos, interiores, juegos, fiestas, puestos, tratos, mandados } */
   constructor(sistemas, mundo) {
     this.s = sistemas;
     this.mundo = mundo;
     this.guia = null; // { x, z, texto }
     this.marca = { x: 0, z: 0, color: '#58b4e6', r: 12, borde: true };
-    const { contactos, mangos, interiores, juegos, fiestas, puestos, tratos } = sistemas;
+    const { contactos, mangos, interiores, juegos, fiestas, puestos, tratos, mandados } = sistemas;
     const contacto = (id) => contactos.lista.filter((n) => n.contacto === id).map((n) => n.pos);
     const tecla = (c) => () => sistemas.entrada.tocar(c);
-    const b = mundo.bolsillo, cavas = fiestas.flatMap((f) => f.cavas);
+    const b = mundo.bolsillo, cavas = () => fiestas.filter((f) => f.vende).flatMap((f) => f.cavas);
     /** [id, texto, detalle, hacer] */
     this.lista = [
       ['encargo', 'Rob & Run', () => (mundo.encargos.actual ? 'dejar' : 'aceptar'), tecla('KeyG')],
-      ['puesto', 'Trabajar', () => 'puestos', () => this._ir(puestos, puestos.lista.map((p) => p.frente), 'Un puesto de comida', /Trabajar/)],
+      ['puesto', 'Trabajar', () => 'puestos', () => this._ir(puestos, puestos.lista.filter((p) => p.abierto).map((p) => p.frente), 'Un puesto abierto', /Trabajar/, 'A esta hora no hay puestos abiertos')],
+      ['mandado', 'Mandado', () => (mandados.actual ? 'en curso' : 'vecinos'), () => this._ir(mandados, mandados.sitios(), mandados.actual ? mandados.actual.meta.nombre : 'Un vecino con un mandado', /Ayudar|Entregarle|Darle/, 'Nadie necesita nada ahorita')],
+      ['carrera', 'Hacer carrera', () => (mandados.viaje ? 'llevando' : 'mototaxi'), () => this._guiar(mandados.esperan(), mandados.viaje ? 'Donde se baja' : 'Un pasajero')],
       ['trato', 'Trato discreto', () => b.paquetes, () => this._ir(tratos, tratos.sitios(b), b.paquetes ? 'Un comprador' : 'El Kike, la mercancía', /Trato|paquete/)],
-      ['birra', 'Tomar birra', () => b.birras, () => this._usar('birras', 'Digit2', cavas, 'La cava de la rumba')],
+      ['birra', 'Tomar birra', () => b.birras, () => this._usar('birras', 'Digit2', cavas(), 'La cava de la rumba')],
       ['mango', 'Comer mango', () => b.mangos, () => this._usar('mangos', 'Digit1', mangos.matas, 'Una mata de mango')],
       ['chispa', 'Chispa', () => b.chispas, () => this._usar('chispas', 'Digit3', contacto('quimico'), 'El Químico')],
       ['tumbar', 'Tumbar mango', null, () => this._ir(mangos, mangos.matas, 'Una mata de mango', /mango/)],
@@ -27,7 +29,7 @@ export class Acciones {
       ['futbol', 'Fútbol', null, () => this._ir(juegos, [juegos.futbol.pos], 'El balón de fútbol', /Patear/)],
       ['glock', 'Glock', () => (mundo.armas.tiene ? (mundo.armas.enMano ? 'guardar' : 'sacar') : 'comprar'), () => (mundo.armas.tiene ? sistemas.entrada.tocar('KeyQ') : this._guiar(contacto('catire'), 'El Catire'))],
       ['agachar', 'Agacharse', () => (mundo.jugador.agachado ? 'pararse' : ''), tecla('KeyC')],
-      ['celebrar', 'Celebrar', null, tecla('KeyV')],
+      ['celebrar', 'Saludar', null, tecla('KeyV')],
       ['hora', 'Cambiar hora', () => mundo.ciclo.momento, tecla('KeyT')],
       ['sonido', 'Sonido', () => (mundo.audio.mudo ? 'apagado' : 'encendido'), tecla('KeyM')],
     ].map(([id, texto, detalle, hacer]) => ({ id, texto, detalle, hacer }));
@@ -40,17 +42,17 @@ export class Acciones {
   }
 
   /** Lo hace si está al alcance; si no, marca el sitio más cercano. */
-  _ir(sistema, sitios, nombre, cual) {
+  _ir(sistema, sitios, nombre, cual, sinNada) {
     const op = this.mundo.juegos.conBalon ? null : sistema.opcion(this.mundo);
-    if (op && cual.test(op.texto)) op.hacer(); else this._guiar(sitios, nombre);
+    if (op && cual.test(op.texto)) op.hacer(); else this._guiar(sitios, nombre, sinNada);
   }
 
-  _guiar(sitios, nombre) {
+  _guiar(sitios, nombre, sinNada) {
     const { jugador: J, ui } = this.mundo;
     if (J.adentro) { ui.aviso('Sal primero a la calle'); return; }
     let mejor = null, dm = Infinity;
     for (const p of sitios) { const d = Math.hypot(p.x - J.pos.x, p.z - J.pos.z); if (d < dm) { dm = d; mejor = p; } }
-    if (!mejor) return;
+    if (!mejor) { if (sinNada) ui.aviso(sinNada); return; }
     this.guia = { p: mejor, nombre };
     ui.aviso(`${nombre}: sigue el punto azul del mapa`);
   }

@@ -160,7 +160,7 @@ export class Rumba {
     this.filtro.frequency.value = 300;
     this.pan = audio._pan(cerca, 1.5, 120);
     audio._ubicar(this.pan, fiesta.pos);
-    this.bus.connect(this.filtro).connect(this.pan).connect(audio.maestro);
+    this.bus.connect(this.filtro).connect(this.pan).connect(audio.afuera);
     this.banda = banda(audio, this.bus);
     this.turno = 0;
     this._ritmo(c.currentTime + 0.1);
@@ -207,9 +207,10 @@ export class Rumba {
   pulso() { return Math.max(0, (this.audio.ctx.currentTime - this.inicio) / (this.semi * 4)); }
 
   actualizar(J) {
-    const t = this.audio.ctx.currentTime, d = Math.hypot(J.x - this.fiesta.pos.x, J.z - this.fiesta.pos.z), cerca = d < this.oir;
+    const t = this.audio.ctx.currentTime, d = Math.hypot(J.x - this.fiesta.pos.x, J.z - this.fiesta.pos.z), animo = this.fiesta.animo ?? 1, cerca = d < this.oir && animo > 0;
+    const nivel = animo <= 0 ? 0 : (0.4 + 0.6 * animo) * (this.fiesta.susto > 0 ? 0.06 : 1); // de mañana bajito; tras un peo, casi callada
     this.filtro.frequency.setTargetAtTime(260 + 15000 * clamp(1 - d / (this.oir * 0.457), 0, 1) ** 2, t, 0.15);
-    this.bus.gain.setTargetAtTime(this.volumen * this.agache * clamp((this.oir - d) / (this.oir * 0.43), 0, 1), t, 0.2);
+    this.bus.gain.setTargetAtTime(this.volumen * this.agache * nivel * clamp((this.oir - d) / (this.oir * 0.43), 0, 1), t, 0.2);
     if (this.elemento) {
       if (cerca && this.elemento.paused && !this.elemento.error) this.elemento.play().catch(() => {});
       else if (!cerca && !this.elemento.paused) this.elemento.pause();

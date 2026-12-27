@@ -9,6 +9,7 @@ const SALTO = 2.4; // horas de juego por segundo mientras se adelanta el reloj
 const C = (h) => new THREE.Color(h);
 const COSTA = [C(0xe6c9a4), C(0xd9b98a)];
 const _m = new THREE.Matrix4();
+const _v = new THREE.Vector3();
 const mezcla = (c, A, B, k, f) => c.copy(A[k]).lerp(B[k], f);
 const HORAS = [
   [0, 0x050a1c, 0x0b1636, 0x18254a, 0x9db4ee, 0.75, 0x6f86c4, 0x3a3a4c, 0.85, 0x27304d],
@@ -27,9 +28,12 @@ const HORAS = [
 /** Reloj del juego: mueve el sol, tiñe el cielo y prende el barrio cuando cae la noche. */
 export class Ciclo {
   constructor(escena, mapa) {
-    this.hora = 9.5;
+    this.hora = 15.6; // media tarde: el barrio lleno y el atardecer por venir
     this.porAdelantar = 0;
     this.noche = 0; // 0 de día, 1 con todo prendido
+    this.niebla = [170, 820]; // la pone calidad.js
+    this.ojo = 1; // cómo se acostumbra la vista al entrar o salir
+    this.brisa = mapa.brisa;
     this.luz = mapa.luz;
     this.escena = escena;
     this.faroles = mapa.faroles;
@@ -130,6 +134,18 @@ export class Ciclo {
     });
     this.haces = new THREE.InstancedMesh(new THREE.PlaneGeometry(5.2, 13).rotateX(Math.PI / 2).translate(0, 0, 6.5), new THREE.MeshBasicMaterial({ map: haz, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n);
     this.haces.frustumCulled = false;
+    // Estelas de los stops: dos rayas rojas que se alargan con la velocidad
+    const rayas = texturaCanvas(64, 64, (g) => {
+      const d = g.createImageData(64, 64);
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+        const a = Math.min(Math.abs(x - 7), Math.abs(x - 56)) / 6;
+        d.data.set([255, 40, 24, Math.max(0, 1 - a * a) * (y / 63) ** 1.8 * 190], (y * 64 + x) * 4);
+      }
+      g.putImageData(d, 0, 0);
+    });
+    this.estelas = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ map: rayas, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), n);
+    this.estelas.frustumCulled = false;
+    escena.add(this.estelas);
     const punto = texturaCanvas(64, 64, (g) => {
       const l = g.createRadialGradient(32, 32, 0, 32, 32, 32);
       l.addColorStop(0, 'rgba(255,255,255,1)'); l.addColorStop(0.25, 'rgba(255,255,255,.5)'); l.addColorStop(1, 'rgba(255,255,255,0)');
@@ -150,8 +166,13 @@ export class Ciclo {
     const { hemi, sol, dir, nubes, disco, noche } = this.luz;
     mezcla(this.u.alto.value, A, B, 1, f); mezcla(this.u.medio.value, A, B, 2, f); mezcla(this.u.bajo.value, A, B, 3, f);
     this.escena.fog.color.copy(this.u.bajo.value);
+    // Calina de la madrugada que se levanta con el sol
+    const calina = 1 - 0.28 * clamp(1 - Math.abs(h - 6.3) / 1.7, 0, 1);
+    this.escena.fog.near = this.niebla[0] * calina;
+    this.escena.fog.far = this.niebla[1] * calina;
     mezcla(sol.color, A, B, 4, f);
-    sol.intensity = lerp(A[5], B[5], f);
+    // El sol y la luna se turnan la misma luz: se apaga un momento en el cambio para que las sombras no salten
+    sol.intensity = lerp(A[5], B[5], f) * clamp(Math.min(Math.abs(h - 5.6), Math.abs(h - 19.3)) / 0.32, 0, 1);
     mezcla(hemi.color, A, B, 6, f);
     mezcla(hemi.groundColor, A, B, 7, f);
     hemi.intensity = lerp(A[8], B[8], f) + (adentro ? 0.5 : 0);
@@ -170,6 +191,8 @@ export class Ciclo {
     disco.position.set(Math.cos(a) * 480, Math.sin(a) * 420 - 10, 210);
     disco.material.color.copy(sol.color);
     disco.visible = dia;
+    this._ojos(dt, adentro);
+    if (this.brisa) { this.brisa.t.value = t; this.brisa.fuerza.value = h > 11 && h < 19 ? 1 : 0.6; } // de tarde sopla más
     const luna = clamp((h > 12 ? h - 19 : 5.6 - h) / 1.2, 0, 1);
     this.luna.position.set(-200, 330, 330);
     this.luna.material.opacity = luna;
@@ -180,9 +203,16 @@ export class Ciclo {
     noche.color.setScalar(0.14 + N * 0.95);
     this.charcos.material.opacity = N * 0.62;
     this.halos.material.opacity = N * 0.9;
-    this.charcos.visible = this.halos.visible = this.haces.visible = this.brillos.visible = N > 0;
+    this.charcos.visible = this.halos.visible = this.haces.visible = this.brillos.visible = this.estelas.visible = N > 0;
     this._prestar(dt, foco, N, adentro);
     if (vehiculos) this._prender(vehiculos, foco, N);
+  }
+
+  /** Al salir de una casa el sol encandila un momento; al entrar, todo se ve oscuro hasta que la vista se acostumbra. */
+  _ojos(dt, adentro) {
+    if (adentro !== this.eraAdentro) { if (this.eraAdentro !== undefined) this.ojo = adentro ? 1 - 0.42 * (1 - this.noche) : 1 + 0.75 * (1 - this.noche); this.eraAdentro = adentro; }
+    this.ojo = damp(this.ojo, 1, 1.5, dt);
+    if (this.render) this.render.toneMappingExposure = 0.92 * this.ojo;
   }
 
   _prestar(dt, foco, N, adentro) {
@@ -214,9 +244,10 @@ export class Ciclo {
 
   /** Faros y stops de lo que esté rodando cerca. */
   _prender(vehiculos, foco, N) {
-    const { haces, brillos, faro } = this, m = _m, P = brillos.geometry.attributes.position, K = brillos.geometry.attributes.color;
+    const { haces, brillos, faro, estelas } = this, m = _m, P = brillos.geometry.attributes.position, K = brillos.geometry.attributes.color;
     haces.material.opacity = N * 0.8;
     brillos.material.opacity = N;
+    estelas.material.opacity = N * 0.75;
     faro.intensity = 0;
     let i = 0;
     if (N > 0) {
@@ -229,6 +260,8 @@ export class Ciclo {
           P.setXYZ(i * 4 + q, v.pos.x + s * a + c * b, y + (rojo ? 0.05 : 0), v.pos.z + c * a - s * b);
           if (rojo) K.setXYZ(i * 4 + q, frena ? 1 : 0.4, 0.03, 0.02); else K.setXYZ(i * 4 + q, 1, 0.93, 0.78);
         });
+        const veloz = clamp((v.rapidez - 7) / 16, 0, 1);
+        estelas.setMatrixAt(i, m.makeRotationY(v.rumbo).scale(_v.set(v.esMoto ? 0.22 : w * 2.3, 1, 0.01 + veloz * 5.5)).setPosition(v.pos.x - s * (l + 0.05), y, v.pos.z - c * (l + 0.05)));
         if (v.conductor === 'jugador') {
           faro.position.set(v.pos.x + s * l, y + 0.2, v.pos.z + c * l);
           faro.target.position.set(v.pos.x + s * (l + 14), 0, v.pos.z + c * (l + 14));
@@ -239,8 +272,9 @@ export class Ciclo {
     }
     for (let k = i; k < this.nFaros; k++) {
       haces.setMatrixAt(k, m.makeScale(0, 0, 0));
+      estelas.setMatrixAt(k, m);
       for (let q = 0; q < 4; q++) P.setXYZ(k * 4 + q, 0, -50, 0);
     }
-    haces.instanceMatrix.needsUpdate = P.needsUpdate = K.needsUpdate = true;
+    haces.instanceMatrix.needsUpdate = estelas.instanceMatrix.needsUpdate = P.needsUpdate = K.needsUpdate = true;
   }
 }

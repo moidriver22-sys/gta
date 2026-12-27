@@ -69,7 +69,7 @@ export class VozMotor {
     this.vol = audio._gan(0);
     this.pan = posicional ? audio._pan(5, 1.6, 90) : null;
     this.filtro.connect(this.cuerpo).connect(this.vol);
-    if (this.pan) this.vol.connect(this.pan).connect(audio.maestro); else this.vol.connect(audio.maestro);
+    if (this.pan) this.vol.connect(this.pan).connect(audio.afuera); else this.vol.connect(audio.maestro);
     this.nombre = null;
     this.gasPrevio = false;
   }

@@ -105,7 +105,7 @@ export class Armas {
     audio.disparo(J.pos, false, true);
     this.camara.pitch = clamp(this.camara.pitch - 0.018, -0.18, 1.2);
     this.camara.sacudida = Math.max(this.camara.sacudida, 0.16);
-    npcs.asustar(J.pos.x, J.pos.z, 32);
+    npcs.asustar(J.pos.x, J.pos.z, 32, 'tiros');
 
     let grave = 0;
     if (que?.tipo === 'pared') efectos.impacto(bx, by, bz);
@@ -138,8 +138,8 @@ export class Armas {
       hacer: () => {
         const gente = mundo.npcs.testigos(mejor.pos.x, mejor.pos.z, mundo.colisiones, 20) > 1, plata = 8 + Math.floor(Math.random() * 25);
         mejor.robado = true;
-        mundo.bolsillo.plata += plata;
-        mundo.ui.aviso(`Le quitaste $${plata}`);
+        mundo.progreso.ganar(plata, -4, true); // la cuadra no perdona al que atraca
+        mundo.ui.aviso(`Le quitaste $${plata}: pierdes respeto`);
         mundo.audio.caja();
         mundo.voces.vecino('atraco', mejor.pos);
         mundo.npcs.asustar(mejor.pos.x, mejor.pos.z, 10);

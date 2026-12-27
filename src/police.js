@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NODOS, LUGARES, CALLEJONES, ENTRADAS_CANCHA, enCancha, callejonEn, puntoCallejon, alturaSuelo } from './map.js';
-import { conducirHacia, vecinosNodo } from './npc.js';
+import { conducirHacia, vecinosNodo } from './trafico.js';
 import { oficial } from './characters.js';
 import { liberar } from './vehicles.js';
 import { crearAzar, dampAngulo } from './utils.js';
@@ -457,7 +457,7 @@ export class Policia {
     }
     efectos.disparo(x, y, z, bx, by, bz);
     audio.disparo({ x, z }, F.arma === 'fusil');
-    if (this.panico <= 0) { this.panico = 1.5; npcs.asustar(x, z, 26); npcs.asustar(J.pos.x, J.pos.z, 16); }
+    if (this.panico <= 0) { this.panico = 1.5; npcs.asustar(x, z, 26, 'tiros'); npcs.asustar(J.pos.x, J.pos.z, 16, 'tiros'); }
     if (!pega) return;
     if (v) {
       v.balear(F.dano * (v.esMoto ? 0.7 : 1));

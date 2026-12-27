@@ -28,6 +28,13 @@ export class Audio {
     const comp = c.createDynamicsCompressor();
     this.maestro.connect(comp).connect(c.destination);
 
+    // Todo lo de la calle pasa por aquí: dentro de una casa se oye apagado, como detrás de la pared
+    this.afuera = this._gan(1);
+    this.pared = c.createBiquadFilter();
+    this.pared.type = 'lowpass';
+    this.pared.frequency.value = 20000;
+    this.afuera.connect(this.pared).connect(this.maestro);
+
     const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.ruido = n;
@@ -35,7 +42,7 @@ export class Audio {
     // La calle devuelve los tiros: rebote en las paredes de enfrente y una cola corta
     this.calle = c.createConvolver();
     this.calle.buffer = this._eco(0.95, [[0.045, 0.5], [0.09, 0.34], [0.17, 0.2]]);
-    this.calle.connect(this.maestro);
+    this.calle.connect(this.afuera);
     this.muestras = { armas: {}, voces: {} };
     this._cargarMuestras('armas', archivos.armas, 'audio/armas/');
     this._cargarMuestras('voces', archivos.rumba.filter((f) => f.startsWith('voces/')).map((f) => f.slice(6)), 'audio/rumba/voces/');
@@ -51,7 +58,8 @@ export class Audio {
 
     // Caucho chillando y mar de fondo: ruido filtrado en bucle
     this.caucho = this._lazo('bandpass', 1350, 3.5);
-    this.mar = this._lazo('lowpass', 480, 0.4);
+    this.mar = this._lazo('lowpass', 480, 0.4, this.afuera);
+    this._fondo();
 
     // Sirenas: tres voces que se asignan a las patrullas más cercanas
     this.sirenas = [0, 1, 2].map((i) => {
@@ -64,7 +72,7 @@ export class Audio {
       f.frequency.value = 1250;
       f.Q.value = 0.8;
       lfo.connect(prof).connect(o.frequency);
-      o.connect(f).connect(vol).connect(pan).connect(this.maestro);
+      o.connect(f).connect(vol).connect(pan).connect(this.afuera);
       o.start();
       lfo.start();
       return { vol, pan };
@@ -143,15 +151,34 @@ export class Audio {
     if (p.positionX) { p.positionX.value = v.x; p.positionY.value = 1.5; p.positionZ.value = v.z; } else p.setPosition(v.x, 1.5, v.z);
   }
 
-  _lazo(tipo, frec, q) {
+  /** Fondos fijos de cada ambiente. Son pocos nodos y siempre los mismos: en el teléfono no se acumulan. */
+  _fondo() {
+    const c = this.ctx, osc = (tipo, f) => { const o = c.createOscillator(); o.type = tipo; o.frequency.value = f; o.start(); return o; };
+    this.brisa = this._lazo('bandpass', 420, 0.5, this.afuera);
+    this.orilla = this._lazo('bandpass', 1500, 0.5, this.afuera); // la espuma, encima del rumor del mar
+    this.murmullo = this._lazo('bandpass', 720, 1.2, this.afuera); // gente hablando a la vez
+    this.ventilador = this._lazo('lowpass', 260, 0.6);
+    // Grillos: un pito agudo picado por dos ondas
+    const trino = this._gan(0.5), pausa = this._gan(0.5), pica = this._gan(0.5), corta = this._gan(0.5);
+    this.grillos = this._gan(0);
+    osc('square', 21).connect(pica).connect(trino.gain);
+    osc('sine', 0.9).connect(corta).connect(pausa.gain);
+    osc('sine', 4350).connect(trino).connect(pausa).connect(this.grillos).connect(this.afuera);
+    this.nevera = this._gan(0); // zumbido de la nevera
+    osc('triangle', 119).connect(this.nevera).connect(this.maestro);
+    this.suelto = 3;
+    this.andado = 0;
+  }
+
+  _lazo(tipo, frec, q, salida = this.maestro) {
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), vol = this._gan(0);
     s.buffer = this.ruido;
     s.loop = true;
     f.type = tipo;
     f.frequency.value = frec;
     f.Q.value = q;
-    s.connect(f).connect(vol).connect(this.maestro);
-    s.start();
+    s.connect(f).connect(vol).connect(salida);
+    s.start(0, Math.random());
     return { f, vol };
   }
 
@@ -201,7 +228,7 @@ export class Audio {
   _en(pos) { // salida posicional desechable
     const p = this._pan(8, 1.4, 120);
     this._ubicar(p, pos);
-    p.connect(this.maestro);
+    p.connect(this.afuera);
     return p;
   }
 
@@ -260,6 +287,59 @@ export class Audio {
   carta() { if (this.ctx) this._golpeRuido(this.maestro, this.ctx.currentTime, 0.05, 0.4, 'bandpass', 2200); }
   aire(pos) { if (this.ctx) this._golpeRuido(this._en(pos), this.ctx.currentTime, 0.7, 0.5, 'highpass', 3000); } // frenos del autobús
 
+  /** Lata raspando contra pared u otro carro. */
+  roce(pos, fuerza) {
+    if (!this.ctx || this.ctx.currentTime < (this.proximoRoce ?? 0)) return;
+    const t = this.ctx.currentTime, d = this._en(pos), k = clamp(fuerza / 20, 0.15, 0.6);
+    this.proximoRoce = t + 0.09;
+    this._golpeRuido(d, t, 0.16, k, 'bandpass', 2300 + Math.random() * 1400);
+    this._tono(d, t, 0.12, k * 0.12, 'sawtooth', 720 + Math.random() * 300);
+  }
+
+  /** Una pisada según el piso. */
+  _paso(piso, v) {
+    const [tipo, frec, dura, vol] = { asfalto: ['bandpass', 1700, 0.05, 0.13], acera: ['bandpass', 2100, 0.045, 0.13], tierra: ['bandpass', 850, 0.08, 0.17], pasto: ['highpass', 2600, 0.09, 0.08], arena: ['lowpass', 900, 0.12, 0.2], casa: ['lowpass', 620, 0.06, 0.22] }[piso] ?? ['bandpass', 1700, 0.05, 0.13];
+    this._golpeRuido(this.maestro, this.ctx.currentTime, dura, vol * v, tipo, frec * (0.88 + Math.random() * 0.24));
+  }
+
+  /** Sonidos sueltos del ambiente, puestos en algún punto alrededor. */
+  _suelto(zona, hora, J) {
+    const t = this.ctx.currentTime, a = Math.random() * 6.283, l = 16 + Math.random() * 20, d = zona === 'casa' ? this.maestro : this._en({ x: J.x + Math.cos(a) * l, z: J.z + Math.sin(a) * l });
+    const noche = hora < 5 || hora > 19, r = Math.random();
+    const perro = () => { for (let i = 0, n = 2 + Math.floor(Math.random() * 3); i < n; i++) { const s = t + i * (0.24 + Math.random() * 0.1); this._tono(d, s, 0.13, 0.34, 'sawtooth', 430, 210, 0.01); this._golpeRuido(d, s, 0.08, 0.3, 'bandpass', 900); } };
+    if (zona === 'casa') { // un plato, o la olla de presión
+      if (r < 0.6) this._tono(d, t, 0.18, 0.035, 'triangle', 2100 + Math.random() * 900); else for (let i = 0; i < 5; i++) this._golpeRuido(d, t + i * 0.22, 0.14, 0.035, 'highpass', 5200);
+    } else if (zona === 'malecon' && !noche) { // gaviotas
+      for (let i = 0; i < 3; i++) this._tono(d, t + i * 0.34, 0.28, 0.2, 'triangle', 1650 + Math.random() * 200, 980, 0.03);
+    } else if (hora > 4.6 && hora < 7.2 && r < 0.6) { // gallo
+      for (const [s, f0, f1, q] of [[0, 620, 780, 0.16], [0.2, 780, 800, 0.16], [0.4, 860, 1040, 0.3], [0.74, 1040, 560, 0.7]]) this._tono(d, t + s, q, 0.26, 'sawtooth', f0, f1, 0.02);
+    } else if (noche) perro();
+    else if (hora > 14 && hora < 18.5 && r < 0.25) { for (let i = 0; i < 6; i++) this._tono(d, t + i * 0.3, 0.26, 0.13, 'sine', i % 2 ? 1760 : 2093); } // la campana del heladero
+    else if (r < 0.35) perro();
+    else for (let i = 0, f = 2500 + Math.random() * 1200; i < 4; i++) this._tono(d, t + i * 0.13, 0.09, 0.12, 'sine', f, f * 1.3, 0.01); // pajaritos
+  }
+
+  /** Mezcla el fondo según dónde está el jugador y qué hora es. Los cambios entran suaves, sin cortes. */
+  _ambiente(dt, { jugador, J, adentro, ciclo, fiestas, gente, piso }) {
+    const t = this.ctx.currentTime, ir = (p, v, k = 0.5) => p.setTargetAtTime(v, t, k), casa = !!adentro, N = ciclo.noche;
+    const mar = clamp(1 - (J.z + 122) / 75, 0.03, 1), ola = 0.5 + 0.5 * Math.sin(t * 0.62) * Math.sin(t * 0.23 + 1), rumba = Math.max(0, ...fiestas.map((f) => (f.suena ? f.animo * clamp(1 - Math.hypot(J.x - f.pos.x, J.z - f.pos.z) / 26, 0, 1) : 0)));
+    this.zona = casa ? 'casa' : rumba > 0.25 ? 'rumba' : J.z < -108 ? 'malecon' : 'calle';
+    ir(this.pared.frequency, casa ? 480 : 20000, casa ? 0.12 : 0.3);
+    ir(this.afuera.gain, casa ? 0.5 : 1, 0.2);
+    ir(this.mar.vol.gain, mar * (0.08 + 0.07 * ola), 0.3);
+    ir(this.orilla.vol.gain, clamp((-122 - J.z) / 26, 0, 1) * 0.055 * ola ** 2, 0.4);
+    ir(this.brisa.vol.gain, (0.012 + 0.03 * mar) * (0.7 + 0.5 * Math.sin(t * 0.31)) * (1 - rumba));
+    ir(this.murmullo.vol.gain, 0.055 * rumba * (0.75 + 0.25 * Math.sin(t * 3.1)) + 0.008 * clamp(gente / 6, 0, 1) * (1 - rumba));
+    ir(this.grillos.gain, casa ? N * 0.01 : N * 0.022 * (1 - rumba) * (1 - mar * 0.8));
+    ir(this.ventilador.vol.gain, casa && adentro.ventilador !== false ? 0.075 : 0);
+    ir(this.nevera.gain, casa ? 0.013 : 0);
+    if ((this.suelto -= dt) <= 0) { this.suelto = (this.ligero ? 9 : 5) + Math.random() * 8; if (rumba < 0.3) this._suelto(this.zona, ciclo.hora, J); }
+    if (jugador.vehiculo || jugador.salva || jugador.enSuelo > 0.1) return;
+    const v = Math.hypot(jugador.vel.x, jugador.vel.z);
+    this.andado = v < 0.4 ? 0.5 : this.andado + v * dt;
+    if (this.andado > (v < 3.2 ? 0.78 : 1.45)) { this.andado = 0; this._paso(casa ? 'casa' : piso, jugador.agachado ? 0.25 : v > 4 ? 1 : 0.6); }
+  }
+
   /** Bala contra lata. */
   impacto(pos) {
     if (!this.ctx) return;
@@ -290,7 +370,7 @@ export class Audio {
   puerta() { if (this.ctx) this._golpeRuido(this.maestro, this.ctx.currentTime, 0.09, 0.4, 'lowpass', 700); }
 
   // ───────── Por cuadro ─────────
-  actualizar(dt, { jugador, camYaw, vehiculos, patrullas }) {
+  actualizar(dt, { jugador, camYaw, vehiculos, patrullas, ambiente }) {
     this.reloj += dt;
     const c = this.ctx;
     if (!c || c.state !== 'running') return;
@@ -306,7 +386,7 @@ export class Audio {
     ir(this.caucho.vol.gain, !v ? 0 : Math.max(v.derrapando * 0.3, v.ctrl.mano && (v.rapidez > 5 || v.ctrl.gas > 0) ? 0.16 : 0));
     if (v) ir(this.caucho.f.frequency, 1100 + v.rapidez * 25);
     this._vecinos(vehiculos, J);
-    ir(this.mar.vol.gain, clamp(1 - (J.z + 122) / 75, 0.03, 1) * (0.1 + 0.05 * Math.sin(t * 0.7)), 0.3);
+    if (ambiente) this._ambiente(dt, { J, ...ambiente });
 
     const cerca = patrullas.filter((p) => !p.retira).sort((a, b) => (a.d ?? 99) - (b.d ?? 99));
     this.sirenas.forEach((s, i) => {

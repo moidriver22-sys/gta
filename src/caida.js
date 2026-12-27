@@ -110,6 +110,13 @@ const SIGNO = { oros: '●', copas: '♥', espadas: '♠', bastos: '♣' };
 const FIGURA = { 10: 'sota', 11: 'caballo', 12: 'rey' };
 const naipe = (c, extra = '') => `<span class="naipe ${c.palo} ${extra}" aria-label="${c.n} de ${c.palo}"><b>${c.n}</b><i>${SIGNO[c.palo]}</i><small>${FIGURA[c.n] ?? c.palo}</small></span>`;
 
+const CHUY = {
+  suma: ['¡Esa es mía, papá!', '¡Caíste, muchacho!', 'Por viejo sé más que por diablo.', '¡Así se juega en Santa Cruz!'],
+  pierde: ['¡Ah, malaya!', 'Tuviste suerte, nada más.', 'Bien jugada, no lo niego.', 'Déjame ver esas cartas…'],
+  gano: ['¡Eso es pa que aprendas!', '¡Otra, que estoy caliente!', 'Treinta años en esta mesa, mijo.'],
+  perdio: ['¡Me ganaste! Yajaira, una fría pa el pana.', 'Me estoy poniendo viejo…', '¡Revancha, revancha!'],
+};
+
 /** La interfaz por turnos: cartas con clic o con 1, 2 y 3. */
 export class MesaCaida {
   constructor(raiz) {
@@ -125,6 +132,8 @@ export class MesaCaida {
       else this.cerrar();
     });
     this.abierta = false;
+    this.cuenta = { jugadas: 0, ganadas: 0, seguidas: 0 };
+    this.gesto = 0;
   }
 
   abrir(mundo, alCerrar) {
@@ -133,6 +142,14 @@ export class MesaCaida {
     this.abierta = true;
     this.el.classList.add('visible');
     this._nueva();
+  }
+
+  /** Don Chuy comenta la partida. */
+  _chuy(que, siempre = false) {
+    if (!siempre && Math.random() < 0.45) return;
+    const l = CHUY[que];
+    this.gesto = 1.1; // manotea en la mesa; lo dibuja cancha.js
+    this.mundo.voces.frase('Don Chuy', l[Math.floor(Math.random() * l.length)]);
   }
 
   cerrar() {
@@ -156,9 +173,15 @@ export class MesaCaida {
     for (const s of this.p.sucesos.splice(0)) {
       this.dicho.unshift(`${s.quien === null ? '' : s.quien ? 'Don Chuy: ' : 'Tú: '}${s.texto}${s.suma ? ` +${s.suma}` : ''}`);
       if (s.suma && s.quien === 0) this.mundo.audio.aviso(true);
+      if (s.suma) this._chuy(s.quien ? 'suma' : 'pierde');
     }
     this.dicho.length = Math.min(4, this.dicho.length);
-    if (this.p.ganador === 0 && !this.premio) { this.premio = true; this.mundo.bolsillo.birras++; this.mundo.voces.vecino('juego', this.mundo.jugador.pos, 'Don Chuy'); }
+    if (this.p.ganador === undefined || this.premio) return;
+    this.premio = true;
+    const gane = this.p.ganador === 0, C = this.cuenta;
+    C.jugadas++;
+    if (gane) { C.ganadas++; C.seguidas++; this.mundo.bolsillo.birras++; this.mundo.progreso.sumar(2 + Math.min(3, C.seguidas), 'caída'); } else C.seguidas = 0;
+    this._chuy(gane ? 'perdio' : 'gano', true);
   }
 
   actualizar(dt, entrada) {
@@ -177,7 +200,7 @@ export class MesaCaida {
   _pintar() {
     const { p } = this, fin = p.ganador !== undefined;
     this.el.innerHTML = `
-      <header><h2>Caída</h2><p>Tú <b>${p.puntos[0]}</b> · Don Chuy <b>${p.puntos[1]}</b> <small>a ${META}</small></p><button type="button" data-que="salir">Levantarse <kbd>F</kbd></button></header>
+      <header><h2>Caída</h2><p>Tú <b>${p.puntos[0]}</b> · Don Chuy <b>${p.puntos[1]}</b> <small>a ${META}${this.cuenta.jugadas ? ` · llevas ${this.cuenta.ganadas} de ${this.cuenta.jugadas}` : ''}</small></p><button type="button" data-que="salir">Levantarse <kbd>F</kbd></button></header>
       <div class="fila rival">${p.manos[1].map(() => '<span class="naipe tapada"></span>').join('')}</div>
       <div class="fila mesa">${p.mesa.map((c) => naipe(c, c === p.ultima ? 'nueva' : '')).join('') || '<em>Mesa vacía</em>'}</div>
       <div class="fila">${fin ? `<p class="gano">${p.ganador ? 'Ganó Don Chuy' : '¡Ganaste! Don Chuy te brinda una birra'}</p><button type="button" class="otra" data-que="otra">Otra partida</button>`

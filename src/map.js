@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Malla, crearAzar, texturaCanvas, tono, clamp } from './utils.js';
 import { pisoCancha } from './textures.js';
-import { Obra, MEDIDA, Y0, fila, arbol, arbusto, mata, dracaena, cambur, palmera } from './obra.js';
+import { Obra, MEDIDA, Y0, fila, arbol, arbusto, mata, dracaena, cambur, palmera, tendedero, banderines, bandera, silla } from './obra.js';
 
 // ═════════════════════════ Plano de Santa Cruz (metros) ═════════════════════════
 // Norte = -Z (el mar), sur = +Z (el cerro). Sale de las fotos de public/referencias/santa-cruz:
@@ -88,7 +88,7 @@ export const RONDAS = [
 ];
 
 // Policías acostados: [x, z, sentido en que se cruzan, medio ancho]
-const REDUCTORES = [[-70, -30, 'z', 6.5], [-70, 48, 'z', 6.5], [-24, 20, 'x', 4.5], [-96, 72, 'x', 4.5], [10, 72, 'x', 4.5], [30, -72, 'x', 4.5], [-122, -30, 'z', 4.5], [-40, -118, 'x', 4.5]];
+export const REDUCTORES = [[-70, -30, 'z', 6.5], [-70, 48, 'z', 6.5], [-24, 20, 'x', 4.5], [-96, 72, 'x', 4.5], [10, 72, 'x', 4.5], [30, -72, 'x', 4.5], [-122, -30, 'z', 4.5], [-40, -118, 'x', 4.5]];
 
 // ───────────────────────── Colisiones ─────────────────────────
 const CELDA = 14;
@@ -811,6 +811,79 @@ function crearMar(escena) {
   return (t) => { reloj.value = t; };
 }
 
+// ───────────────────────── Vida de calle y puntos de referencia ─────────────────────────
+function vidaDeCalle(o, r) {
+  const c = () => o.capas.color;
+  // Banderines de la cuadra: sobre la calle del autolavado, la bolsa y la avenida
+  for (const [a, b] of [[[-52, 5.4, 14.6], [-46, 5.2, 25.4]], [[-6, 5.3, 14.8], [0, 5.3, 25.4]], [[24, 5.2, 14.8], [30, 5.2, 25.4]], [[-77.6, 5.8, 2], [-62.4, 5.8, 8]], [[-77.6, 5.8, 34], [-62.4, 5.8, 28]]]) { o.en((a[0] + b[0]) / 2, (a[2] + b[2]) / 2); o.ctx.base.identity(); banderines(o, a, b); }
+  // Ropa tendida en los patios de adelante de la vereda y la calle de tierra
+  for (const [x, z, giro, w] of [[-18.6, -11, Math.PI / 2, 4], [69.6, 27, Math.PI / 2, 4.5], [69.6, 36, Math.PI / 2, 3.6], [-60.4, -52, Math.PI / 2, 4]]) {
+    o.en(x, z, giro);
+    for (const s of [-1, 1]) c().cil(0.035, 0.04, 2.1, (s * w) / 2, Y0 + 1.05, 0, 0x8f8069, 7);
+    tendedero(o, r, [-w / 2, Y0 + 2, 0], [w / 2, Y0 + 2, 0], Math.round(w * 1.4));
+  }
+  // Pozos que dejó la lluvia en la tierra: barro alrededor y agua que refleja el cielo
+  for (const [x, z, t] of [[58, -8, 1.2], [63, 33, 1.6], [16, -36, 1.4], [41, -33, 1.1], [-5, -24, 1], [90, 46, 1.5], [111, -20, 1.4], [109.5, 22, 1.2]]) {
+    o.en(x, z, r() * 3);
+    o.capas.pintura.geo(new THREE.CircleGeometry(t, 14), 0x8f7850, 0, 0.012, 0, -Math.PI / 2, 0, 0, 1.25, 0.8, 1).geo(new THREE.CircleGeometry(t * 0.72, 14), 0x9fb6c2, 0.05, 0.016, 0, -Math.PI / 2, 0, 0, 1.2, 0.72, 1);
+  }
+  // Pisé pintado con tiza en la bolsa, y las piedras de la caimanera
+  o.en(-9, 8.6);
+  for (const [a, b] of [[0, 0], [0, 0.55], [-0.28, 1.1], [0.28, 1.1], [0, 1.65], [-0.28, 2.2], [0.28, 2.2]]) for (const [w, d, u, v] of [[0.5, 0.04, 0, -0.25], [0.5, 0.04, 0, 0.25], [0.04, 0.5, -0.25, 0], [0.04, 0.5, 0.25, 0]]) o.capas.pintura.caja(w, 0.004, d, a + u, 0.018, b + v, 0xf2f0e6);
+  // Bodega con su nevera, cajas de verdura y el aviso de hielo
+  o.en(-61.3, -30.5, -Math.PI / 2);
+  c().caja(0.75, 1.75, 0.62, -1.2, Y0 + 0.88, 0, 0xc7362c).caja(0.62, 1.15, 0.03, -1.2, Y0 + 1.05, 0.32, 0x24343c).caja(0.7, 0.2, 0.03, -1.2, Y0 + 1.64, 0.32, 0xf4f1e8);
+  for (const [a, k] of [[-0.35, 0xe8b93a], [0.25, 0x5f8f3a], [0.85, 0xc2502e]]) { c().caja(0.52, 0.26, 0.4, a, Y0 + 0.13, 0.05, 0x9a7a4c); for (let q = 0; q < 8; q++) c().geo(new THREE.IcosahedronGeometry(0.075, 0), k, a + r.entre(-0.18, 0.18), Y0 + 0.29, 0.05 + r.entre(-0.12, 0.12)); }
+  o.cartel('BODEGA LA ESQUINA', 2.4, 0.42, 0, Y0 + 2.45, 0.05, { fondo: '#f0c21f', tinta: '#7a1f18' });
+  o.cartel('HIELO', 0.7, 0.3, -1.2, Y0 + 1.35, 0.35, { fondo: '#ffffff', tinta: '#1f5fae' });
+  o.choque(-1.6, 1.15, -0.32, 0.36, 1.2, true);
+  // Barbería de acera: silla, espejo y el poste de rayas
+  o.en(-78.4, -20, Math.PI / 2);
+  c().cil(0.22, 0.26, 0.1, 0, Y0 + 0.05, 0.1, 0x9aa0a2, 14).cil(0.05, 0.05, 0.4, 0, Y0 + 0.28, 0.1, 0xb9bec0, 8).caja(0.55, 0.12, 0.5, 0, Y0 + 0.5, 0.1, 0x8f1f1f).caja(0.55, 0.6, 0.1, 0, Y0 + 0.85, 0.36, 0x8f1f1f).caja(0.7, 0.9, 0.04, 0, Y0 + 1.5, -0.72, 0x5b3f24).caja(0.6, 0.8, 0.05, 0, Y0 + 1.5, -0.71, 0xa9c4cc);
+  for (let i = 0; i < 6; i++) c().cil(0.09, 0.09, 0.13, 0.75, Y0 + 1.1 + i * 0.13, -0.6, [0xb3261e, 0xf4f1e8, 0x1f4fa4][i % 3], 12);
+  o.cartel('BARBERÍA EL FLOW', 1.9, 0.4, 0, Y0 + 2.3, -0.68, { fondo: '#16283f', tinta: '#ffffff', borde: '#b3261e' });
+  // Dominó bajo la mata: mesa, sillas y las piedras
+  o.en(-15.4, -7.6);
+  c().caja(0.85, 0.04, 0.85, 0, Y0 + 0.72, 0, 0x7a5a38);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) c().caja(0.05, 0.7, 0.05, a * 0.36, Y0 + 0.35, b * 0.36, 0x5b3f24);
+  for (let i = 0; i < 9; i++) c().caja(0.05, 0.012, 0.1, -0.28 + i * 0.07, Y0 + 0.75, Math.sin(i * 0.9) * 0.12, 0xf6f3ea, { ry: i % 3 ? 0 : 1.57 });
+  [[0, -0.8, 0], [0.8, 0, -Math.PI / 2], [0, 0.8, Math.PI], [-0.8, 0, Math.PI / 2]].forEach(([a, b, g], i) => silla(c(), a, Y0, b, g, i % 2 ? 0x2f6da8 : 0xf2f1ec));
+  o.choque(-0.45, 0.45, -0.45, 0.45, 0.8, true);
+  // Neveritas, cauchos y materos que la gente saca al frente
+  for (const [x, z] of [[-60.6, 40], [-78.6, 30], [25, 26.6], [-30, 27.4], [70, 20], [48, 27]]) { o.en(x, z, r() * 3); for (let q = 0; q < 2; q++) c().geo(new THREE.TorusGeometry(0.24, 0.09, 6, 14), 0x232326, 0, Y0 + 0.09 + q * 0.18, 0, Math.PI / 2); mata(o, r, 0, 0, 0.7, Y0 + 0.2); }
+
+  // Plaza del Águila: la columna con el águila, en el malecón
+  o.en(-88, -139);
+  c().cil(3.4, 3.6, 0.18, 0, Y0 + 0.09, 0, 0xefe6d2, 8).cil(2.4, 2.6, 0.2, 0, Y0 + 0.28, 0, 0xe2d6bd, 8).caja(1.5, 1.3, 1.5, 0, Y0 + 1.0, 0, 0xf4ead2).caja(1.75, 0.16, 1.75, 0, Y0 + 1.7, 0, 0xd8c9aa).cil(0.42, 0.5, 4.4, 0, Y0 + 3.95, 0, 0xf1e8d4, 12).caja(1.15, 0.24, 1.15, 0, Y0 + 6.25, 0, 0xd8c9aa);
+  const B = 0x6b5a34, A = 0; // el águila de bronce con las alas abiertas
+  o.en(-88, -139, 0);
+  o.ctx.base.multiply(new THREE.Matrix4().makeTranslation(0, Y0 + 6.4, 0).scale(new THREE.Vector3(1.7, 1.7, 1.7)));
+  c().geo(new THREE.IcosahedronGeometry(0.3, 1), B, 0, A + 0.42, 0, 0.3, 0, 0, 0.8, 1.35, 0.9).geo(new THREE.IcosahedronGeometry(0.15, 1), B, 0, A + 0.92, 0.12).geo(new THREE.ConeGeometry(0.05, 0.16, 5), 0xc9a24a, 0, A + 0.9, 0.3, Math.PI / 2);
+  for (const s of [-1, 1]) for (const [u, v, w, h] of [[0.2, 0.75, 0.75, 1.15], [0.75, 1.15, 1.4, 1.35]]) for (const q of [0, 1]) { const p = [[s * u, A + v, 0], [s * w, A + h, -0.05], [s * w * 0.97, A + h - 0.62, -0.12], [s * u, A + v - 0.5, -0.05]]; c().quad(...(q ? p : [...p].reverse()), B); }
+  o.en(-88, -139);
+  o.cartel('PLAZA EL ÁGUILA', 1.3, 0.3, 0, Y0 + 1.05, 0.77, { fondo: '#8a6a2c', tinta: '#fff4d8' });
+  o.choque(-0.9, 0.9, -0.9, 0.9, 5, true);
+  for (const s of [-1, 1]) bandera(o, s * 5, Y0, 1.2, 6.5);
+  // Peñeros varados en la arena, con sus redes
+  for (const [x, z, g, k, nombre] of [[-62, -156, 0.5, 0x2f7fae, 'LA NEGRA'], [-24, -157, -0.4, 0xd9552c, 'MI TESORO'], [52, -156.5, 0.25, 0x3f9a6a, 'PORTEÑO I'], [92, -157, -0.6, 0xf0b52c, 'DOÑA ROSA']]) {
+    const y = arena(z);
+    o.en(x, z, g);
+    c().hexa([-2.3, 1.6, 0.55, 0.5], [-2.4, 2.7, 0.85, 0.16], y - 0.05, [y + 0.62, y + 0.95], k).hexa([-2.0, 1.4, 0.45, 0.42], [-2.25, 2.3, 0.72, 0.14], y + 0.35, [y + 0.64, y + 0.955], 0x6b4f30);
+    for (const b of [-1.2, 0.2]) c().caja(1.35, 0.05, 0.28, 0, y + 0.66, b, 0xd8c39a);
+    c().caja(0.34, 0.5, 0.3, 0, y + 0.85, -2.45, 0x2a2c30).geo(new THREE.IcosahedronGeometry(0.5, 1), 0x7d8f86, 2, y + 0.1, -0.6, 0, 0, 0, 1.4, 0.35, 1);
+    for (const s of [-1, 1]) o.cartel(nombre, 1.4, 0.24, s * 0.74, y + 0.42, -0.6, { fondo: null, tinta: '#ffffff' }, s * Math.PI / 2 + s * 0.02);
+    o.choque(-0.8, 0.8, -1.9, 1.9, 0.9, true);
+  }
+  // Fortín Solano en su loma, vigilando la bahía
+  const F = [-46, 31, 150];
+  o.en(F[0], F[2]);
+  const P = 0xc7ae84;
+  c().caja(22, 9, 16, 0, F[1] + 3, 0, P).caja(23, 0.8, 17, 0, F[1] + 7.6, 0, 0xb3966a).caja(8, 4.5, 7, 2, F[1] + 10, 0, 0xd4be96);
+  for (const [a, b] of [[-11, -8], [11, -8], [11, 8], [-11, 8]]) c().cil(2.1, 2.6, 11, a, F[1] + 3.5, b, P, 8).cil(1, 1.1, 2.6, a, F[1] + 10, b, 0xd4be96, 8).cil(0, 1.25, 1, a, F[1] + 11.8, b, 0x9c7a52, 8);
+  for (let k = -9; k <= 9; k += 2.2) c().caja(1.1, 1, 0.7, k, F[1] + 8.4, -8.2, P);
+  bandera(o, 2, F[1] + 12, 0, 9);
+}
+
 // ───────────────────────── Entrada del módulo ─────────────────────────
 export function crearMapa(escena) {
   const colisiones = new Colisiones();
@@ -825,6 +898,7 @@ export function crearMapa(escena) {
   patioPuerto(o, r);
   postes(o, r);
   alrededores(o, r);
+  vidaDeCalle(o, crearAzar(2027)); // azar aparte: lo de antes queda donde estaba
   o.terminar();
 
   // Límites del mundo
@@ -851,7 +925,7 @@ export function crearMapa(escena) {
   const moverMar = crearMar(escena);
 
   return {
-    colisiones, faroles: o.faroles, puertas: o.puertas, mangos: o.mangos,
+    colisiones, faroles: o.faroles, puertas: o.puertas, mangos: o.mangos, brisa: o.brisa,
     /** Lo que ciclo.js mueve con la hora. */
     luz: { hemi, sol, dir, domo, boveda, nubes, disco, noche: o.mats.noche },
     /** Mueve el mar, el cielo y la ventana de sombras alrededor del jugador. */

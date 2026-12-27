@@ -87,7 +87,7 @@ export class Tratos {
     this.trato = null;
     const paga = Math.round(q.c.paga * (0.9 + Math.random() * 0.25));
     b.paquetes--;
-    b.plata += paga;
+    mundo.progreso.ganar(paga, 1, true);
     q.c.reposo = REPOSO;
     audio.caja();
     ui.aviso(`Trato cerrado: +$${paga}`, 'bien');

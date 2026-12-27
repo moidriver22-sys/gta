@@ -246,6 +246,8 @@ export class Camara {
     this.cam = new THREE.PerspectiveCamera(62, aspecto, 0.25, 900);
     this.foco = new THREE.Vector3();
     this.sacudida = 0;
+    this.ladeo = this.temblor = 0;
+    this.calma = matchMedia('(prefers-reduced-motion: reduce)').matches; // sin ladeos ni temblores para quien los apaga en su aparato
     this.reiniciar(LUGARES.inicio.rumbo);
   }
 
@@ -267,12 +269,15 @@ export class Camara {
 
     let dist = jugador.adentro ? 3.4 : 4.3, alto = jugador.agachado && !v ? 1.1 : 1.55, fov = 62;
     this.hombro = damp(this.hombro ?? 0, jugador.apuntando ? 0.62 : 0, 12, dt);
+    const sigilo = jugador.agachado && !v && !jugador.adentro;
+    if (sigilo) { dist = 3.5; fov = 57; } // agachado la cámara se pega y va más quieta
     if (jugador.apuntando) { dist = 2.5; alto = jugador.agachado ? 1.2 : 1.68; fov = 52; }
     if (v) {
       const r = v.rapidez;
       dist = (v.esMoto ? 5 : 6.6) + r * 0.05;
       alto = v.esMoto ? 1.45 : 1.55;
-      fov = 62 + clamp(r / 32, 0, 1) * 16;
+      fov = 62 + clamp(r / 32, 0, 1) ** 1.3 * 18;
+      alto -= clamp(r / 32, 0, 1) * 0.25; // a fondo se baja un poco: se siente más la velocidad
       if (this.quieto > 1.1 && r > 2) {
         const atras = v.adelante() < -1 ? Math.PI : 0;
         // Mira hacia donde se mueve de verdad: en los derrapes se ve el vehículo de lado
@@ -294,13 +299,17 @@ export class Camara {
     this.dist = !this.listo || meta < this.dist ? damp(this.dist, meta, 30, dt) : damp(this.dist, meta, 3.5, dt);
     this.listo = true;
     this.sacudida = Math.max(0, this.sacudida - dt * 1.6);
-    const q = () => (Math.random() - 0.5) * this.sacudida * 0.35;
+    // El piso de tierra y la velocidad se sienten en la mano; la moto además se ladea con la curva
+    const tiembla = v && !this.calma ? clamp((v.rapidez - 5) / 25, 0, 1) * (v.pisa?.agarre < 0.93 ? 0.09 : 0.022) : 0;
+    this.temblor = damp(this.temblor, tiembla, 5, dt);
+    this.ladeo = damp(this.ladeo, v && !this.calma ? (v.esMoto ? -v.inclina * 0.24 : v.derrapando * Math.sign(v.giro) * 0.035) : 0, 5, dt);
+    const q = () => (Math.random() - 0.5) * (this.sacudida * 0.35 + this.temblor);
     // Al apuntar se corre al hombro derecho; con tragos encima se balancea
     const E = jugador.efecto, hx = -Math.cos(this.yaw) * this.hombro, hz = Math.sin(this.yaw) * this.hombro;
     const r = performance.now() * 0.001, m = E.mareo;
     this.cam.position.set(f.x + ox * this.dist + q() + hx, Math.max(f.y > 0 ? 0.35 : f.y - 1.2, f.y + oy * this.dist + q() + Math.sin(r * 1.1) * 0.12 * m), f.z + oz * this.dist + q() + hz);
     this.cam.lookAt(f.x + hx + Math.sin(r * 0.9) * 0.3 * m, f.y, f.z + hz + Math.cos(r * 0.7) * 0.3 * m);
-    this.cam.rotateZ(Math.sin(r * 1.25) * 0.075 * m);
+    this.cam.rotateZ(Math.sin(r * 1.25) * 0.075 * m + this.ladeo);
     fov += Math.sin(r * 1.7) * 3 * m + (E.chispa > 0 ? 7 : 0);
     if (Math.abs(this.cam.fov - fov) > 0.05) {
       this.cam.fov = damp(this.cam.fov, fov, 4, dt);

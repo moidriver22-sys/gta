@@ -126,11 +126,11 @@ export class Encargos {
     if (J.vehiculo) a.enMoto = true;
     a.paso = policia.estrellas > 0 ? (a.enMoto ? 'escapar' : 'montar') : 'entregar';
     if (a.paso === 'entregar' && zona && J.rapidez < 6) {
-      const rapido = a.t < 90 ? Math.round(a.paga * 0.25) : 0;
-      mundo.bolsillo.plata += a.paga + rapido;
+      const rapido = a.t < 90 ? Math.round(a.paga * 0.25) : 0, fama = Math.round(a.paga * (mundo.progreso.bono - 1));
       this.hechos++;
       this.cancelar();
-      ui.aviso(`Encargo cumplido: +$${a.paga}${rapido ? ` y $${rapido} por rapidez` : ''}`, 'bien');
+      ui.aviso(`Encargo cumplido: +$${a.paga}${rapido ? ` y $${rapido} por rapidez` : ''}${fama ? ` y $${fama} por tu fama` : ''}`, 'bien');
+      mundo.progreso.ganar(a.paga + rapido + fama, 5, true);
       mundo.audio.caja();
       J.gesto('celebrar', 1.4, false);
     }

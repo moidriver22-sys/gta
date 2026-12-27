@@ -10,6 +10,19 @@ export const MEDIDA = {
   pared: 4, friso: 2, bloque: 1.6, ladrillo: 1.6, piedra: 2.4, acera: 4, asfalto: 8, tierra: 8, pasto: 6, zinc: 1.2, santamaria: 0.8, teja: 1.2, calado: 0.36, celosia: 0.36, malla: 0.32, cerro: 60, color: 2,
 };
 const SIN_SOMBRA = new Set(['asfalto', 'tierra', 'pasto', 'acera', 'pintura', 'luz', 'noche', 'malla', 'cerro']);
+/** Viento: lo mueve la tarjeta gráfica con un solo reloj, así que no cuesta procesador. */
+const VIENTO = { t: { value: 0 }, fuerza: { value: 0.6 } };
+/** peso: cuánto se mueve cada punto, en GLSL. Cerca del mar (norte, -Z) sopla más. */
+function mecer(s, peso, vaiven) {
+  s.uniforms.viento = VIENTO.t;
+  s.uniforms.fuerza = VIENTO.fuerza;
+  s.vertexShader = `uniform float viento, fuerza;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+    { float r = fuerza * (1.0 + 0.9 * smoothstep(-60.0, -130.0, position.z)) * ${peso};
+      float f = viento * 1.5 + position.x * 0.35 + position.z * 0.45, g = 0.6 + 0.4 * sin(viento * 0.37 + position.x * 0.05);
+      transformed.x += (sin(f) + 0.45 * sin(f * 2.3 + 1.0)) * g * r * ${vaiven};
+      transformed.y += sin(f * 1.7) * g * r * ${vaiven} * 0.35;
+      transformed.z += cos(f * 0.9) * g * r * ${vaiven} * 0.6; }`);
+}
 const FOLLAJE = new Set(['hojas', 'hojitas', 'monte']);
 
 function crearMateriales() {
@@ -18,11 +31,13 @@ function crearMateriales() {
   const muro = ({ map, bump }, k) => lam({ map, bumpMap: bump, bumpScale: k });
   const calada = (map) => lam({ map, alphaTest: 0.45, side: THREE.DoubleSide });
   // Las hojas se iluminan parejo, como una copa, y no cada tarjeta por su lado
-  const hoja = (map) => {
+  const hoja = (map, peso = '1.0', vaiven = '0.045') => {
     const m = lam({ map, alphaTest: 0.4, side: THREE.DoubleSide });
     m.onBeforeCompile = (s) => {
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+      mecer(s, peso, vaiven);
     };
+    m.customProgramCacheKey = () => `hoja${peso}${vaiven}`; // sin esto, three reusaría el mismo programa para todas
     return m;
   };
   const m = {
@@ -30,9 +45,10 @@ function crearMateriales() {
     asfalto: lam({ map: t.asfalto }), tierra: lam({ map: t.tierra }), pasto: lam({ map: t.pasto }), acera: lam({ map: t.acera }), cerro: lam({ map: t.cerro }),
     pintura: lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     zinc: lam({ map: t.zinc, side: THREE.DoubleSide }), santamaria: lam({ map: t.santamaria }), teja: lam({ map: t.teja, side: THREE.DoubleSide }),
-    calado: calada(t.calado), celosia: calada(t.celosia), hojas: hoja(t.hojas), hojitas: hoja(t.hojitas), monte: hoja(t.monte),
+    calado: calada(t.calado), celosia: calada(t.celosia), hojas: hoja(t.hojas), hojitas: hoja(t.hojitas), monte: hoja(t.monte, 'uv.y', '0.09'),
     malla: lam({ map: t.malla, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
     color: MAT.color, luz: MAT.luz,
+    tela: Object.assign(lam({ side: THREE.DoubleSide }), { onBeforeCompile: (s) => mecer(s, 'uv.x * uv.x', '0.16') }), // pencas de palma, ropa y banderines: la u dice qué tan suelto está
     noche: new THREE.MeshBasicMaterial({ vertexColors: true }), // bombillos y ventanas: ciclo.js los prende de noche
   };
   // Fotos reales, si existen en public/texturas/
@@ -49,6 +65,7 @@ export class Obra {
     this.escena = escena;
     this.col = colisiones;
     this.mats = crearMateriales();
+    this.brisa = VIENTO;
     this.ctx = { base: new THREE.Matrix4() };
     this.trozos = new Map();
     this.cables = [];
@@ -728,7 +745,7 @@ export function mata(o, r, x, z, h = 0.6, y = Y0, color = 0xffffff) {
 
 /** Hojas largas en roseta: dracaenas, palmas y cambures salen de aquí. */
 function hojasLargas(o, r, x, y, z, n, largo, ancho, sube, cae, color) {
-  const c = o.capas.color;
+  const c = o.capas.tela, lacio = Math.min(1, largo / 2.7);
   for (let i = 0; i < n; i++) {
     const g = (i / n) * 6.283 + r.entre(-0.2, 0.2), dx = Math.cos(g), dz = Math.sin(g), l = largo * r.entre(0.8, 1.15), v = tono(color, r.entre(0.78, 1.18));
     const q = (t, s, h) => [x + dx * l * t - dz * s, y + h, z + dz * l * t + dx * s], P = [[0, 0.1, 0], [0.35, 1, sube], [0.7, 0.8, sube * 0.75], [1, 0.05, cae]];
@@ -736,12 +753,38 @@ function hojasLargas(o, r, x, y, z, n, largo, ancho, sube, cae, color) {
       const [t0, a0, h0] = P[k], [t1, a1, h1] = P[k + 1];
       for (const s of [-1, 1]) {
         const A = q(t0, 0, h0), B1 = q(t1, 0, h1), C = q(t1, s * a1 * ancho, h1 - ancho * 0.35), D = q(t0, s * a0 * ancho, h0 - ancho * 0.35);
-        c.quad(A, B1, C, D, v).quad(D, C, B1, A, v);
+        const u0 = t0 * lacio, u1 = t1 * lacio;
+        c.quadUV(A, B1, C, D, [[u0, 0], [u1, 0], [u1, 1], [u0, 1]], v);
       }
     }
   }
 }
 export function dracaena(o, r, x, z, color = 0x9fae45) { hojasLargas(o, r, x, Y0 + 0.1, z, 13, 1.1, 0.1, 0.95, 0.35, color); hojasLargas(o, r, x + 0.4, Y0, z + 0.3, 9, 0.8, 0.08, 0.6, 0.05, tono(color, 0.8)); }
+/** Ropa tendida entre dos puntos altos: cuelga suelta y la mueve la brisa. */
+export function tendedero(o, r, a, b, n = 6) {
+  const d = Math.hypot(b[0] - a[0], b[2] - a[2]), ux = (b[0] - a[0]) / d, uz = (b[2] - a[2]) / d;
+  o.capas.color.tubo(a, b, 0.008, 0.008, 0xe9e4da, 4);
+  for (let i = 0; i < n; i++) {
+    const p = (i + 0.5) / n, w = r.entre(0.3, 0.5), h = r.entre(0.5, 0.85), x = a[0] + (b[0] - a[0]) * p, z = a[2] + (b[2] - a[2]) * p, y = a[1] + (b[1] - a[1]) * p;
+    o.capas.tela.quadUV([x - ux * w / 2, y - h, z - uz * w / 2], [x + ux * w / 2, y - h, z + uz * w / 2], [x + ux * w / 2, y, z + uz * w / 2], [x - ux * w / 2, y, z - uz * w / 2], [[0.7, 0], [0.7, 0], [0, 0], [0, 0]], r.de([0xf4f1e8, 0xb8402f, 0x2f7f8a, 0x3b4f8a, 0xe0ad3c, 0xd97b9a, 0x6f9a4c]));
+  }
+}
+/** Banderines de colores de poste a poste, como en las fiestas de la cuadra. */
+export function banderines(o, a, b, colores = [0xf0c21f, 0x2f5fae, 0xb8302a]) {
+  const n = Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.55), p = (t) => [0, 1, 2].map((e) => a[e] + (b[e] - a[e]) * t - (e === 1 ? 4 * t * (1 - t) * 0.7 : 0));
+  for (let i = 0; i < n; i++) {
+    const u = p(i / n), v = p((i + 1) / n), m = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2 - 0.42, (u[2] + v[2]) / 2];
+    o.cables.push(...u, ...v);
+    o.capas.tela.quadUV(u, v, m, m, [[0, 0], [0, 0], [0.75, 0], [0.75, 0]], colores[i % colores.length]);
+  }
+}
+/** Bandera en su asta. */
+export function bandera(o, x, y, z, h, franjas = [0xf0c21f, 0x2f5fae, 0xb8302a]) {
+  o.capas.color.cil(0.05, 0.07, h, x, y + h / 2, z, 0xd8d6cf, 8);
+  franjas.forEach((k, i) => { for (let q = 0; q < 4; q++) { const t = 1.5 * h / 5, a = q / 4, b = (q + 1) / 4, y1 = y + h - 0.1 - i * 0.3 * t, y0 = y1 - 0.3 * t; o.capas.tela.quadUV([x + a * t * 1.35, y0, z], [x + b * t * 1.35, y0, z], [x + b * t * 1.35, y1, z], [x + a * t * 1.35, y1, z], [[a, 0], [b, 0], [b, 1], [a, 1]], k); } });
+  const t = 1.5 * h / 5, y1 = y + h - 0.1 - 0.45 * t; // las estrellas, en arco sobre el azul
+  for (let i = 0; i < 8; i++) { const g = (i / 7) * Math.PI, u = 0.5 - Math.cos(g) * 0.13, q = 0.018 * t, X = x + u * t * 1.35, Y = y1 - 0.07 * t + Math.sin(g) * 0.13 * t; for (const s of [-1, 1]) o.capas.tela.quadUV([X - q, Y - q, z + s * 0.012], [X + q, Y - q, z + s * 0.012], [X + q, Y + q, z + s * 0.012], [X - q, Y + q, z + s * 0.012], [[u, 0], [u, 0], [u, 1], [u, 1]], 0xffffff); }
+}
 export function cambur(o, r, x, z) {
   o.capas.color.cil(0.13, 0.18, 2.6, x, Y0 + 1.3, z, 0x8f8a55, 8);
   hojasLargas(o, r, x, Y0 + 2.5, z, 8, 2.1, 0.32, 0.9, -0.4, 0x5f8f3a);

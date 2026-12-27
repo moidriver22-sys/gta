@@ -35,6 +35,8 @@ export class Fiesta {
     const { x, z } = lugar;
     Object.assign(this, { id, nombre, genero, ritmos });
     this.compas = 0; // en negras; lo pone main.js desde el reloj del audio
+    this.animo = 1; // 0 recogida, 1 a reventar; lo pone rutina.js
+    this.susto = 0; // s que dura callada después de un peo
     this.pos = new THREE.Vector3(x, 2, z);
     const g = this.grupo = new THREE.Group();
     g.position.set(x, 0, z);
@@ -135,7 +137,7 @@ export class Fiesta {
       const p = w(a, b);
       colisiones.agregar(p.x - r, p.x + r, p.z - r, p.z + r, 1.1, true);
     }
-    this.cavas = [w(3.6, 0.6), w(-3.9, 0.2)];
+    this.cavas = [w(3.6, 0.6), w(-3.9, 0.2)].map((c) => Object.assign(c, { fiesta: this }));
     // El bonche
     const gente = [[0, -4, Math.PI * 0, 2]];
     for (let i = 0; i < cuantos; i++) {
@@ -144,7 +146,7 @@ export class Fiesta {
     }
     for (const [a, b, rumbo, estilo] of gente) {
       const p = w(a, b);
-      const n = Object.assign(npcs.agregar(p.x, p.z, 'baila', rumbo + g.rotation.y), { estilo, fiesta: this });
+      const n = Object.assign(npcs.agregar(p.x, p.z, 'baila', rumbo + g.rotation.y), { estilo, fiesta: this, rol: id });
       if (estilo === 3) ponerTrago(n.pj);
     }
   }
@@ -153,6 +155,7 @@ export class Fiesta {
   opcion({ jugador: J, bolsillo, ui, audio }) {
     const d = Math.min(...this.cavas.map((c) => Math.hypot(c.x - J.pos.x, c.z - J.pos.z)));
     if (J.vehiculo || d > 1.6) return null;
+    if (!this.vende) return { d, texto: 'La cava está vacía: la rumba arranca por la tarde', hacer: () => {} };
     return { d, texto: `Comprar una birra ($${PRECIO_BIRRA})`, hacer: () => {
       if (!bolsillo.pagar(PRECIO_BIRRA)) { ui.aviso('No te alcanza ni pa una birra'); return; }
       bolsillo.birras++;
@@ -162,23 +165,35 @@ export class Fiesta {
     } };
   }
 
+  /** La licorería vende a cualquier hora. */
+  get vende() { return this.animo > 0 || this.id === 'licoreria'; }
+  get suena() { return this.animo > 0 && this.susto <= 0; }
+
+  /** Tiros o un peo cerca: apagan la música y la gente espera a que se calme. */
+  asustar(x, z, radio, tipo) {
+    const d = Math.hypot(x - this.pos.x, z - this.pos.z);
+    if (d < (tipo === 'tiros' ? radio + 8 : radio * 0.4)) this.susto = tipo === 'tiros' ? 15 : 5;
+  }
+
   /** noche (0..1): de noche las luces mandan. */
-  actualizar(noche = 0, foco = this.pos, ver = 400) {
+  actualizar(dt, noche = 0, foco = this.pos, ver = 400) {
+    this.susto = Math.max(0, this.susto - dt);
     const cerca = Math.hypot(foco.x - this.pos.x, foco.z - this.pos.z) < ver;
     this.grupo.visible = cerca;
     if (!cerca) return;
-    const brillo = 0.4 + noche * 0.85;
+    const suena = this.suena ? 1 : 0, brillo = (0.4 + noche * 0.85) * (0.35 + this.animo * 0.65) * (this.animo > 0 ? 1 : 0);
     const pulso = this.compas;
-    const f = pulso % 1, golpe = Math.exp(-f * 5), n = Math.floor(pulso);
+    const f = pulso % 1, golpe = Math.exp(-f * 5) * suena, n = Math.floor(pulso);
     for (const c of this.conos) c.scale.setScalar(1 + golpe * 0.09);
     for (const { p, foco, haz, col, i } of this.focos) {
-      const on = (n + i) % 3 !== 0 ? 1 : 0.12;
+      haz.visible = this.animo > 0;
+      const on = this.animo <= 0 ? 0 : !suena ? 0.5 : (n + i) % 3 !== 0 ? 1 : 0.12;
       foco.material.color.copy(col).multiplyScalar(0.25 + on * 0.75);
       haz.material.opacity = on * (0.07 + golpe * 0.16) * (0.6 + noche * 1.1);
       p.rotation.x = -0.75 + Math.sin(pulso * 0.8 + i) * 0.25;
       p.rotation.z = Math.sin(pulso * 0.55 + i * 1.3) * 0.5;
     }
-    this.matsBomb.forEach(({ mat, col }, i) => mat.color.copy(col).multiplyScalar((n + i) % 2 ? 1 : 0.35));
+    this.matsBomb.forEach(({ mat, col }, i) => mat.color.copy(col).multiplyScalar(this.animo <= 0 ? 0.12 + noche * 0.3 : (n + i) % 2 ? 1 : 0.35));
     this.luces.forEach((l, i) => { l.color.setHex(COLORES[(n + i * 2) % 5]); l.intensity = (22 + golpe * 60) * brillo; });
   }
 }

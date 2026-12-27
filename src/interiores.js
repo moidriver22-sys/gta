@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { Malla, MAT, crearAzar, tono } from './utils.js';
+import { Malla, MAT, crearAzar, soloVisible, tono } from './utils.js';
 import { vecino } from './characters.js';
+import { silla } from './obra.js';
 
 // Los cuartos se construyen lejos del barrio: al entrar por una puerta se pasa a uno de ellos.
 const BASE = { x: 420, z: 420 }, SEPARA = 60, Y = 0.15, ALTO = 2.8;
@@ -10,10 +11,27 @@ const CASAS = [
   { x: 68.8, z: 8.9, casa: 0 }, { x: -61.3, z: -17.7, casa: 2 }, { x: 14, z: -41.3, casa: 1 }, { x: -78.8, z: -12.4, casa: 0 },
 ];
 const ESTILOS = [
-  { pared: 0xe9c7a0, zocalo: 0x8f5a3a, piso: [0xc9b59a, 0xb59c7e], mueble: 0x7a3f2e, vecino: { falda: true, camisa: 0x6f9a4c, pelo: 0x8f8a86, largo: true }, nombre: 'La señora Carmen' },
-  { pared: 0xa9d3cf, zocalo: 0x3f7f86, piso: [0xd8d2c4, 0x9fb0ae], mueble: 0x2f5f8a, vecino: { falda: false, gorra: null, camisa: 0xf0e6d0, pelo: 0xcfcbc4 }, nombre: 'El señor Ramón' },
-  { pared: 0xf2dd9a, zocalo: 0xb8703a, piso: [0xb8553f, 0xa3472f], mueble: 0x5a6b3a, vecino: { falda: true, camisa: 0xd97b9a, largo: true }, nombre: 'La vecina Mireya' },
+  { pared: 0xe9c7a0, zocalo: 0x8f5a3a, piso: [0xc9b59a, 0xb59c7e], mueble: 0x7a3f2e, vecino: { falda: true, camisa: 0x6f9a4c, pelo: 0x8f8a86, largo: true }, nombre: 'La señora Carmen', dice: ['¡Pasa, mijo, que estás en tu casa!', 'Si ves al del gas, me avisas.', 'De noche no te me quedes en la avenida.', '¿Ya comiste? Agarra un mango ahí.'] },
+  { pared: 0xa9d3cf, zocalo: 0x3f7f86, piso: [0xd8d2c4, 0x9fb0ae], mueble: 0x2f5f8a, vecino: { falda: false, gorra: null, camisa: 0xf0e6d0, pelo: 0xcfcbc4 }, nombre: 'El señor Ramón', dice: ['Siéntate, que ya empieza el juego.', 'Yo trabajé cuarenta años en ese puerto.', 'Desde el Fortín Solano se ve toda la bahía.', 'La policía pasa más por la avenida que por aquí.'] },
+  { pared: 0xf2dd9a, zocalo: 0xb8703a, piso: [0xb8553f, 0xa3472f], mueble: 0x5a6b3a, vecino: { falda: true, camisa: 0xd97b9a, largo: true }, nombre: 'La vecina Mireya', dice: ['¡Cierra, que se sale el fresco!', 'Mi muchacho pesca allá en el malecón.', 'El que cumple los mandados se gana a la cuadra.', 'Si corres con bulla, todo el mundo te ve.'] },
 ];
+
+const CANALES = [0x4f8fd0, 0x5fb06a, 0xd08a4f];
+
+/** Lo que hace casa a una casa: cortinas, alfombra, reloj, sillas, santos y matas. */
+function detallar(m, k, e, r) {
+  const tela = [0xe8c9a0, 0x7fb4bd, 0xd98a6a][k];
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) m.caja(0.1, 1.25, 0.05, -2.3 + s * (0.42 + i * 0.09), Y + 1.65, -0.06 - (i % 2) * 0.03, tono(tela, 0.92 + (i % 2) * 0.12)); // cortina de la ventana
+  m.caja(1.7, 0.04, 0.04, -2.3, Y + 2.3, -0.06, 0x8a6a42).caja(0.85, 0.95, 0.02, -2.3, Y + 1.7, -0.012, 0xcfe4ee).caja(0.03, 0.95, 0.03, -2.3, Y + 1.7, -0.02, 0xf1eee6);
+  m.caja(1.5, 0.012, 2.1, -2.15, Y + 0.008, -2, tono(e.zocalo, 1.15)).caja(1.25, 0.014, 1.85, -2.15, Y + 0.01, -2, tono(tela, 0.95)); // alfombra
+  m.cil(0.17, 0.17, 0.035, 0.87, Y + 2.05, -4.75, 0xf4f1e8, 18, 0, 0, Math.PI / 2).caja(0.01, 0.1, 0.018, 0.846, Y + 2.09, -4.75, 0x1c1a18).caja(0.01, 0.018, 0.08, 0.846, Y + 2.05, -4.72, 0x1c1a18); // reloj
+  for (const [a, b, g] of [[-1.4, -3.95, Math.PI], [-0.62, -4.75, -Math.PI / 2]]) silla(m, a, Y, b, g, tono(e.mueble, 1.25));
+  m.caja(0.5, 0.04, 0.22, -3.86, Y + 1.35, -4.3, 0x8a6a42, { ry: Math.PI / 2 }).caja(0.1, 0.26, 0.08, -3.86, Y + 1.5, -4.3, 0x4f7fb0).geo(new THREE.SphereGeometry(0.045, 8, 6), 0xd7a27a, -3.86, Y + 1.67, -4.3).cil(0.03, 0.03, 0.12, -3.86, Y + 1.43, -4.12, 0xf4f1e8, 8).cil(0.03, 0.03, 0.12, -3.86, Y + 1.43, -4.48, 0xb8402f, 8); // repisa con la Virgen del Valle
+  m.cil(0.17, 0.13, 0.28, -3.7, Y + 0.14, -0.4, 0xb5613f, 12); // mata de la esquina
+  for (let i = 0; i < 8; i++) { const g = i * 0.8; m.barra([-3.7, Y + 0.28, -0.4], [-3.7 + Math.cos(g) * 0.26, Y + r.entre(0.75, 1.1), -0.4 + Math.sin(g) * 0.24], 0.04, tono(0x4f8a3a, r.entre(0.8, 1.2))); }
+  for (let i = 0; i < 4; i++) m.caja(0.09, 0.12, 0.012, -3.236, Y + 1.25 + (i % 2) * 0.17, -5.95 + i * 0.1, [0xf0c21f, 0xb8402f, 0x2f7f8a, 0x6f9a4c][i], { ry: Math.PI / 2 }); // imanes de la nevera
+  m.caja(0.02, 0.62, 0.42, 3.98, Y + 1.7, -3.1, 0xf4f1e8).caja(0.022, 0.2, 0.36, 3.978, Y + 1.88, -3.1, tela); // almanaque del cuarto
+}
 
 /** Una casa por dentro: sala con cocina, cuarto y patio destechado con lavadero. Origen en la puerta; adentro es -Z. */
 function armar(escena, col, k, e) {
@@ -41,9 +59,9 @@ function armar(escena, col, k, e) {
   for (const a of [-1, 1]) for (const b of [-1, 1]) m.caja(0.05, 0.38, 0.05, -2.2 + a * 0.25, Y + 0.19, -2 + b * 0.43, 0x6b4f30);
   cosa(-2.5, -1.9, -2.5, -1.5, 0.5);
   m.caja(0.42, 0.55, 1.3, 0.66, Y + 0.28, -1.6, 0x6b4f30).caja(0.07, 0.62, 1.05, 0.72, Y + 0.98, -1.6, 0x121316).caja(0.1, 0.08, 0.3, 0.7, Y + 0.6, -1.6, 0x121316);
-  luz.quad([0.68, Y + 0.71, -1.12], [0.68, Y + 0.71, -2.08], [0.68, Y + 1.25, -2.08], [0.68, Y + 1.25, -1.12], [0x4f8fd0, 0x5fb06a, 0xd08a4f][k]);
   cosa(0.42, 0.9, -2.3, -0.9, 1.2);
   m.cil(0.2, 0.22, 0.04, 0.45, Y + 0.02, -2.9, 0xe8e6df, 14).cil(0.02, 0.02, 1.1, 0.45, Y + 0.57, -2.9, 0xc9ccce, 8).geo(new THREE.TorusGeometry(0.24, 0.012, 5, 20), 0x8fa9b8, 0.42, Y + 1.25, -2.86, 0, -0.8).cil(0.05, 0.05, 0.12, 0.45, Y + 1.25, -2.9, 0x3f6f8a, 10, Math.PI / 2);
+  detallar(m, k, e, r);
   for (const [z, a, h, c] of [[-1.4, 0.7, 0.5, 0x3a6f9a], [-2.5, 0.5, 0.65, 0xb8604a], [-0.65, 0.35, 0.45, 0x5f8a4a]]) m.caja(0.03, h + 0.08, a + 0.08, -3.98, Y + 1.75, z, 0x5b3f24).caja(0.035, h, a, -3.97, Y + 1.75, z, c).caja(0.037, h * 0.35, a, -3.97, Y + 1.75 - h * 0.3, z, tono(c, 0.7));
   // Cocina al fondo de la sala
   m.caja(2.3, 0.85, 0.6, -2.8, Y + 0.43, -6.65, 0xe4dfd2).caja(2.36, 0.06, 0.66, -2.8, Y + 0.88, -6.64, 0x5d625f).caja(0.6, 0.02, 0.5, -3.4, Y + 0.92, -6.65, 0x1a1b1d).caja(0.5, 0.03, 0.42, -2.3, Y + 0.915, -6.65, 0xb9bec0);
@@ -76,8 +94,19 @@ function armar(escena, col, k, e) {
   // Techo: solo se ve desde abajo, así no le tapa la vista a la cámara
   techo.quad([-4.1, Y + ALTO + 0.02, -7], [4.1, Y + ALTO + 0.02, -7], [4.1, Y + ALTO + 0.02, 0.1], [-4.1, Y + ALTO + 0.02, 0.1], 0xe9e4da);
   for (const [a, b] of [[-1.6, -3.4], [2.5, -3.2]]) { techo.caja(0.03, 0.25, 0.03, a, Y + ALTO - 0.12, b, 0x2a2c30); luz.geo(new THREE.SphereGeometry(0.07, 10, 8), 0xfff0cc, a, Y + ALTO - 0.3, b); }
-  const g = new THREE.Group();
+  const g = soloVisible(new THREE.Group());
   g.add(m.malla(MAT.color, true, 0.5), techo.malla(MAT.color, false), luz.malla(MAT.luz, false));
+  // Lo que se mueve o se prende va aparte: las aspas del ventilador y la pantalla
+  const w = new Malla();
+  for (let i = 0; i < 4; i++) w.caja(0.09, 0.2, 0.012, Math.cos(i * 1.571) * 0.11, Math.sin(i * 1.571) * 0.11, 0, tono(0x3f6f8a, 1.3), { rz: i * 1.571 + 1.571, ry: 0.4 });
+  const cabeza = new THREE.Group(), aspas = w.malla(MAT.color, false);
+  cabeza.position.set(0.42, Y + 1.25, -2.86);
+  cabeza.rotation.y = -0.8;
+  cabeza.add(aspas);
+  const tv = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.54), new THREE.MeshBasicMaterial({ color: CANALES[k] }));
+  tv.position.set(0.68, Y + 0.98, -1.6);
+  tv.rotation.y = -Math.PI / 2;
+  g.add(cabeza, tv);
   g.position.set(x0, 0, z0);
   g.visible = false;
   escena.add(g);
@@ -86,7 +115,7 @@ function armar(escena, col, k, e) {
   pj.grupo.rotation.y = Math.PI / 2;
   pj.grupo.visible = false;
   escena.add(pj.grupo);
-  return { g, pj, x: x0, z: z0, nombre: e.nombre, focos: [[x0 - 1.6, 2.6, z0 - 3.4, 6, true], [x0 + 2.5, 2.6, z0 - 3.2, 6, true], [x0, 3.4, z0 - 9.5, 6, true]] };
+  return { g, pj, aspas, cabeza, tv, canal: k, ventilador: true, saluda: 0, agua: 0, x: x0, z: z0, nombre: e.nombre, dice: e.dice, focos: [[x0 - 1.6, 2.6, z0 - 3.4, 6, true], [x0 + 2.5, 2.6, z0 - 3.2, 6, true], [x0, 3.4, z0 - 9.5, 6, true]] };
 }
 
 /** Puertas interactivas y las casas por dentro. */
@@ -113,6 +142,8 @@ export class Interiores {
     if (J.vehiculo) return null;
     if (J.adentro) {
       const c = this.casas[J.adentro.casa], lx = J.pos.x - c.x, lz = J.pos.z - c.z;
+      const op = this._cosas(c, lx, lz, mundo);
+      if (op) return op;
       if (Math.hypot(lx, lz + 0.6) < 1.3) return { d: 0.5, texto: 'Salir a la calle', hacer: () => this._salir(mundo) };
       if (Math.hypot(lx - 2.2, lz + 1.4) < 1.2) return { d: 1, texto: 'Descansar un rato', hacer: () => this._descansar(mundo) };
       if (Math.hypot(lx + 1.4, lz + 4.7) < 1.4) return { d: 1, texto: 'Agarrar un mango de la mesa', hacer: () => { if (this.casas[J.adentro.casa].mango) return mundo.ui.aviso('Ya agarraste el tuyo'); this.casas[J.adentro.casa].mango = true; mundo.bolsillo.mangos++; J.gesto('entregar', 0.6); return mundo.ui.aviso(mundo.ui.segun('Un mango. Cómelo con 1', 'Un mango. Cómelo en Acciones')); } };
@@ -121,6 +152,24 @@ export class Interiores {
     const p = this.puertas.find((o) => Math.hypot(o.x - J.pos.x, o.z - J.pos.z) < 1.5);
     return p ? { d: 1.1, texto: 'Entrar a la casa', hacer: () => this._entrar(p, mundo) } : null;
   }
+
+  /** Lo que se puede tocar dentro: televisor, ventilador, nevera, batea y la conversa con quien vive ahí. */
+  _cosas(c, lx, lz, mundo) {
+    const { ui, audio, consumo, voces } = mundo, J = this.jugador;
+    const L = [
+      [0.1, -1.6, 0.8, c.canal < 3 ? 'Cambiar el canal' : 'Prender el televisor', () => { c.canal = (c.canal + 1) % 4; audio.arma('seco'); }],
+      [0, -2.9, 0.7, c.ventilador ? 'Apagar el ventilador' : 'Prender el ventilador', () => { c.ventilador = !c.ventilador; audio.arma('seco'); }],
+      [-2.8, -5.6, 0.9, 'Tomar agua fría', () => { if (c.agua > 0) return ui.aviso('Ya te tomaste un vaso'); c.agua = 45; J.gesto('beber', 1.2, false); J.aire = 1; J.vida = Math.min(100, J.vida + 12); consumo.alcohol *= 0.6; return ui.aviso('Agua fría: recuperas aire y algo de vida', 'bien'); }],
+      [-3.1, -10.9, 0.9, 'Lavarte la cara en la batea', () => { J.gesto('recoger', 0.8, true); consumo.alcohol *= 0.3; audio.hojas(J.pos); ui.aviso('Te despejaste'); }],
+      [-2.75, -2.75, 0.85, `Hablar con ${c.nombre}`, () => { c.saluda = 1.3; c.va = ((c.va ?? -1) + 1) % c.dice.length; voces.frase(c.nombre, c.dice[c.va]); }],
+    ];
+    let mejor = null;
+    for (const [x, z, r, texto, hacer] of L) { const d = Math.hypot(lx - x, lz - z); if (d < r && (!mejor || d < mejor.d)) mejor = { d, texto, hacer }; }
+    return mejor;
+  }
+
+  /** La casa en la que está el jugador, o null. */
+  get dentroDe() { return this.jugador.adentro ? this.casas[this.jugador.adentro.casa] : null; }
 
   _entrar(p, mundo) {
     const { policia, ui, audio, armas, encargos, camara } = mundo, J = this.jugador;
@@ -138,6 +187,7 @@ export class Interiores {
       J.agachado = false;
       c.g.visible = c.pj.grupo.visible = true;
       camara.reiniciar(Math.PI);
+      c.saluda = 2;
       setTimeout(() => mundo.voces.vecino('saludo', J.pos, c.nombre), 700);
     });
   }
@@ -154,6 +204,7 @@ export class Interiores {
       J.rumbo = p.giro;
       J.adentro = null;
       mundo.camara.reiniciar(p.giro);
+      if (Math.random() < 0.5) mundo.voces.vecino('adios', J.pos, this.casas[p.casa].nombre);
     });
   }
 
@@ -165,6 +216,14 @@ export class Interiores {
 
   actualizar(dt) {
     this.t += dt;
-    if (this.jugador.adentro) this.casas[this.jugador.adentro.casa].pj.sentarse(dt, this.t);
+    for (const c of this.casas) c.agua -= dt;
+    const c = this.dentroDe;
+    if (!c) return;
+    if (c.saluda > 0) { c.saluda -= dt; c.pj.sentarse(dt, this.t); c.pj.brazos[1].rotation.x = -2.5 + Math.sin(this.t * 11) * 0.12; } else c.pj.sentarse(dt, this.t);
+    c.giro = (c.giro ?? 0) + ((c.ventilador ? 26 : 0) - (c.giro ?? 0)) * Math.min(1, dt * 1.4); // arranca y se para poco a poco
+    c.aspas.rotation.z += c.giro * dt;
+    c.cabeza.rotation.y = -0.8 + (c.ventilador ? Math.sin(this.t * 0.6) * 0.5 : 0);
+    const brilla = c.canal > 2 ? 0.05 : 0.75 + 0.25 * Math.sin(this.t * 3.7) * Math.sin(this.t * 1.9 + 1);
+    c.tv.material.color.setHex(CANALES[c.canal] ?? 0x20242a).multiplyScalar(brilla);
   }
 }

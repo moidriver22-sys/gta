@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { crearMapa, LUGARES } from './map.js';
+import { crearMapa, LUGARES, superficieEn } from './map.js';
 import { Entrada } from './input.js';
 import { Jugador, Camara } from './player.js';
 import { Vehiculos, estacionar } from './vehicles.js';
-import { Trafico, NPCs } from './npc.js';
+import { NPCs } from './npc.js';
+import { Trafico } from './trafico.js';
 import { Policia } from './police.js';
 import { Fiesta, RUMBAS } from './party.js';
 import { Efectos } from './effects.js';
@@ -25,6 +26,10 @@ import { Tactil } from './tactil.js';
 import { Pantalla } from './pantalla.js';
 import { Puestos } from './puestos.js';
 import { Tratos } from './tratos.js';
+import { Rutina } from './rutina.js';
+import { Ambiente } from './ambiente.js';
+import { Mandados } from './mandados.js';
+import { Progreso } from './progreso.js';
 
 const lienzo = document.getElementById('juego');
 const render = new THREE.WebGLRenderer({ canvas: lienzo, antialias: calidadInicial() !== 'movil', powerPreference: 'high-performance' });
@@ -49,6 +54,7 @@ const jugador = new Jugador(escena);
 const policia = new Policia(escena, vehiculos);
 const interiores = new Interiores(escena, mapa, jugador); // antes que el ciclo: agrega los bombillos de adentro
 const ciclo = new Ciclo(escena, mapa);
+ciclo.render = render;
 const bolsillo = new Bolsillo();
 const armas = new Armas(jugador, camara);
 const consumo = new Consumo(jugador, bolsillo);
@@ -59,12 +65,16 @@ const juegos = new Juegos(escena, mapa.colisiones, npcs, jugador, ui);
 const puestos = new Puestos(escena, mapa.colisiones, npcs, interiores.puertas, ui);
 const tratos = new Tratos(npcs);
 const voces = new Voces(audio, ui);
+const mandados = new Mandados(escena, npcs);
+const ambiente = new Ambiente(escena, mapa);
+const progreso = new Progreso({ bolsillo, armas, ciclo, encargos, juegos, ui });
+npcs.puertas = interiores.puertas;
 ui.alAvisar = (tipo) => tipo && audio.aviso(tipo === 'bien');
 
 /** Lo que cada sistema necesita de los demás. */
 const mundo = {
   escena, colisiones: mapa.colisiones, efectos, vehiculos, trafico, npcs, fiestas, jugador, policia, audio, ui, camara,
-  ciclo, bolsillo, armas, consumo, encargos, juegos, voces, puestos, tratos, liberarCursor,
+  ciclo, bolsillo, armas, consumo, encargos, juegos, voces, puestos, tratos, mandados, progreso, ambiente, liberarCursor, saludar,
   alAtropellar(v, n) {
     audio.choque(n.pos, 5);
     if (v.conductor !== 'jugador') return;
@@ -73,12 +83,30 @@ const mundo = {
   },
 };
 
-const barrio = new Barrio(escena, mundo);
+const barrio = mundo.barrio = new Barrio(escena, mundo);
+// Un peo lo sienten también los choferes, las rumbas y los perros
+npcs.oyentes.push((x, z, radio, tipo) => {
+  trafico.asustar(x, z, radio, tipo, mundo);
+  for (const f of fiestas) f.asustar(x, z, radio, tipo);
+  ambiente.asustar(x, z, radio);
+});
+
+/** Saludar a quien esté cerca: contestan, y de vez en cuando suma respeto. */
+let proximoSaludo = 0;
+function saludar() {
+  const J = jugador.pos, cerca = npcs.lista.filter((n) => n.modo !== 'caido' && n.modo !== 'huye' && Math.hypot(n.pos.x - J.x, n.pos.z - J.z) < 6);
+  if (!cerca.length || jugador.vehiculo || jugador.adentro) return false;
+  jugador.gesto('saludar', 1.3, false);
+  for (const n of cerca.slice(0, 4)) { n.atento = 1.6; n.mirada = { x: J.x, z: J.z }; if (!n.sentado) n.saluda = 1.3; }
+  voces.vecino('saludo', J, cerca[0].nombre ?? 'Vecino');
+  if (t > proximoSaludo && !policia.estrellas) { proximoSaludo = t + 60; progreso.sumar(1); }
+  return true;
+}
 /** Lo que se hace con E: cada sistema dice qué ofrece donde está parado el jugador, y gana lo más cercano. */
 let opcion = null; // la de este momento; se busca una vez por cuadro
 /** Con un panel abierto (cartas o puesto), el teclado es del panel. */
 const ocupado = () => juegos.jugandoCartas || !!puestos.abierto;
-const conOpciones = [encargos, puestos, tratos, juegos, interiores, contactos, mangos, armas, ...fiestas];
+const conOpciones = [encargos, mandados, puestos, tratos, juegos, interiores, contactos, mangos, armas, ...fiestas];
 function buscarOpcion() {
   if (jugador.vehiculo || jugador.accion?.quieto || ocupado() || juegos.conBalon) return null;
   let mejor = null;
@@ -86,9 +114,12 @@ function buscarOpcion() {
   return mejor;
 }
 
+let estado = 'inicio'; // inicio | jugando | pausa | fin. Va antes de Pantalla: en vertical, esta pide pausa al crearse
+
 // ───────── Teléfono: calidad, controles táctiles y pantalla ─────────
-const calidad = new Calidad({ render, camara, escena, mapa, npcs, trafico, barrio, vehiculos, fiestas, ciclo, ui, jugador, policia });
-const acciones = new Acciones({ entrada, mapa, contactos, mangos, interiores, juegos, fiestas, puestos, tratos }, mundo);
+const calidad = new Calidad({ render, camara, escena, mapa, npcs, trafico, barrio, vehiculos, fiestas, ciclo, ui, jugador, policia, audio, ambiente, efectos });
+const rutina = new Rutina({ ciclo, npcs, fiestas, trafico, barrio, puestos, mandados, ui });
+const acciones = new Acciones({ entrada, mapa, contactos, mangos, interiores, juegos, fiestas, puestos, tratos, mandados }, mundo);
 const tactil = new Tactil(ui.raiz, entrada, acciones);
 const pantalla = new Pantalla(ui.raiz, () => tactil.activo || esTactil(), () => pausar(), (t) => ui.aviso(t));
 const mostrarOpciones = () => ui.opciones({ calidad: calidad.nivel, tactil: tactil.activo, completa: pantalla.sePuede ? pantalla.completa : null, aparato: esMovil() });
@@ -98,7 +129,9 @@ ui.conectar({
   tocar: () => ponerTactil(!tactil.activo),
   completa: () => pantalla.alternar(),
   pausa: () => pausar(),
+  nueva: () => progreso.empezarDeCero(),
 });
+ui.partida(progreso);
 pantalla.alCambiar(mostrarOpciones);
 ponerTactil(esTactil());
 // Una laptop con pantalla táctil: los controles aparecen con el primer toque sobre el juego
@@ -142,6 +175,13 @@ function vigilarManejo(dt) {
   const v = jugador.vehiculo;
   reposoChoque -= dt;
   for (const o of vehiculos.lista) {
+    if (o.roza > 4 && Math.hypot(o.pos.x - jugador.pos.x, o.pos.z - jugador.pos.z) < 60) { // raspando lata
+      const p = o.rozaEn;
+      efectos.roce(p.x, p.y, p.z, o.vel.x, o.vel.z);
+      audio.roce(p, o.roza);
+      if (o === v) camara.sacudida = Math.max(camara.sacudida, 0.12);
+    }
+    if (o.golpe > 2.4 && o.trafico) trafico.chocar(o, o.golpe, mundo);
     if (o.golpe < 3.2 || (o !== v && Math.hypot(o.pos.x - jugador.pos.x, o.pos.z - jugador.pos.z) > 60)) continue;
     if ((o.reposo ?? 0) > performance.now()) continue;
     o.reposo = performance.now() + 220;
@@ -169,13 +209,12 @@ function anunciarRumba() {
   const f = fiestas.find((o) => Math.hypot(o.pos.x - jugador.pos.x, o.pos.z - jugador.pos.z) < (o === rumbaActual ? 26 : 17)) ?? null;
   if (f && f !== rumbaActual) {
     const r = audio.rumbas.find((o) => o.fiesta === f);
-    ui.aviso(r ? `${f.nombre}: ${r.suena}` : f.nombre);
+    ui.aviso(f.animo <= 0 ? `${f.nombre}: ahora está recogida, arranca por la tarde` : r ? `${f.nombre}: ${r.suena}` : f.nombre);
   }
   rumbaActual = f;
 }
 
 // ───────── Bucle ─────────
-let estado = 'inicio'; // inicio | jugando | pausa | fin
 let t = 0;
 let previo = performance.now();
 let tuvoPuntero = false;
@@ -198,14 +237,10 @@ function terminar(como) {
   juegos.mesa.cerrar();
   juegos.soltar();
   puestos.cancelar();
-  if (como === 'preso') tratos.cancelar(bolsillo); else tratos.trato = null;
+  const perdido = progreso.castigo(como, policia.estrellas, tratos); // multa, decomiso y horas que pasan
   encargos.cancelar();
-  if (como === 'preso') { // te quitan el hierro y una parte de la plata
-    armas.quitar();
-    bolsillo.plata -= Math.floor(bolsillo.plata * 0.3);
-    bolsillo.chispas = 0;
-  } else armas.guardar();
-  ui.fin(como);
+  mandados.cancelar();
+  ui.fin(como, perdido);
   audio.aviso(false);
   setTimeout(() => {
     policia.limpiar();
@@ -214,9 +249,10 @@ function terminar(como) {
     jugador.reaparecer();
     camara.reiniciar(jugador.rumbo);
     entrada.soltar();
+    rutina.aplicar(true, jugador.pos);
     ui.fin('');
     if (estado === 'fin') estado = 'jugando';
-  }, como === 'herido' ? 3000 : 2200);
+  }, 4200);
 }
 
 function cuadro(ahora) {
@@ -227,6 +263,7 @@ function cuadro(ahora) {
   render.render(escena, camara.cam);
 }
 
+let cuenta = 0, gente = 0, piso = 'acera'; // lo que oye el fondo: se mira dos veces por segundo
 let quiere = 0; // s que le quedan a una E apretada antes de tiempo
 const marcas = [];
 const marcasContactos = contactos.lista.map((n) => ({ get x() { return n.pos.x; }, get z() { return n.pos.z; }, color: n.contacto === 'quimico' ? '#6fe0d4' : '#ffffff', r: 7, borde: false }));
@@ -241,7 +278,8 @@ function avanzar(dt) {
       const v = jugador.vehiculo;
       if (entrada.pulsada('KeyZ') && !ocupado()) liberarCursor(!entrada.suelto);
       if (entrada.pulsada('KeyT') && !ocupado()) { ciclo.adelantar(); ui.aviso('Pasan las horas…'); }
-      if (entrada.pulsada('KeyV') && !ocupado()) jugador.gesto('celebrar', 1.5, false);
+      if (entrada.pulsada('KeyV') && !ocupado() && !saludar()) jugador.gesto('celebrar', 1.5, false);
+      if (entrada.pulsada('KeyN') && !ocupado()) acciones.hacer(jugador.vehiculo ? 'carrera' : 'mandado');
       if (entrada.pulsada('KeyB') && !ocupado()) acciones.hacer('puesto');
       if (entrada.pulsada('KeyX') && !ocupado()) acciones.hacer('trato');
       const op = opcion;
@@ -257,6 +295,7 @@ function avanzar(dt) {
       }
       encargos.actualizar(dt, entrada, mundo, t);
       mangos.actualizar(dt, mundo);
+      mandados.actualizar(dt, mundo);
       if (entrada.pulsada('KeyF') && !enMesa && !jugador.adentro) {
         if (v) {
           if (jugador.bajar(mundo)) audio.puerta();
@@ -278,8 +317,9 @@ function avanzar(dt) {
       opcion = buscarOpcion();
       if (opcion) accion = `${entrada.tactil ? '' : 'E   '}${opcion.texto}${accion ? `     ${accion}` : ''}`;
       const guia = acciones.actualizar();
-      accion = accion || (ocupado() ? '' : puestos.texto(mundo) || guia);
+      accion = accion || (ocupado() ? '' : puestos.texto(mundo) || mandados.texto(mundo) || guia);
       camara.actualizar(dt, entrada, jugador, mapa.colisiones);
+      if (estado === 'jugando') progreso.actualizar(dt, policia);
     } else if (estado === 'inicio') {
       // Paseo de cámara alrededor de la cancha detrás de la portada
       npcs.actualizar(dt, mundo);
@@ -287,21 +327,24 @@ function avanzar(dt) {
       camara.cam.position.set(33 + Math.sin(a) * 34, 11, -10 + Math.cos(a) * 26);
       camara.cam.lookAt(33, 1.5, -13);
     }
+    rutina.actualizar(dt, estado === 'inicio' ? LUGARES.cancha : visible().pos, estado === 'jugando');
     barrio.actualizar(dt, mundo);
+    ambiente.actualizar(dt, mundo, !!jugador.adentro);
     interiores.actualizar(dt);
-    for (const f of fiestas) f.actualizar(ciclo.noche, estado === 'inicio' ? LUGARES.cancha : jugador.pos, calidad.N.verFiesta);
+    for (const f of fiestas) f.actualizar(dt, ciclo.noche, estado === 'inicio' ? LUGARES.cancha : jugador.pos, calidad.N.verFiesta);
     if (estado === 'jugando') { if (!jugador.adentro) anunciarRumba(); voces.actualizar(dt, mundo); }
     ciclo.actualizar(dt, estado === 'inicio' ? LUGARES.cancha : jugador.pos, vehiculos, t, !!jugador.adentro);
     mapa.actualizar(t, estado === 'inicio' ? LUGARES.cancha : jugador.pos);
   }
-  audio.actualizar(dt, { jugador: visible(), camYaw: camara.yaw, vehiculos, patrullas: policia.patrullas });
+  if ((cuenta -= dt) <= 0) { cuenta = 0.5; const J = visible().pos; gente = npcs.lista.reduce((s, n) => s + (Math.hypot(n.pos.x - J.x, n.pos.z - J.z) < 22 ? 1 : 0), 0); piso = superficieEn(J.x, J.z); }
+  audio.actualizar(dt, { jugador: visible(), camYaw: camara.yaw, vehiculos, patrullas: policia.patrullas, ambiente: estado === 'jugando' ? { jugador, adentro: interiores.dentroDe, ciclo, fiestas, gente, piso } : null });
   const hayOpcion = !!opcion && estado === 'jugando';
   tactil.actualizar({ vehiculo: jugador.vehiculo, conBalon: juegos.conBalon, enMano: armas.enMano, hayOpcion, hayVehiculo: !!carro, jugandoCartas: ocupado() });
   marcas.length = 0;
-  marcas.push(...encargos.marcas(), ...marcasContactos, ...puestos.marcas(), ...tratos.marcas(bolsillo));
+  marcas.push(...encargos.marcas(), ...marcasContactos, ...puestos.marcas(), ...tratos.marcas(bolsillo), ...mandados.marcas());
   for (const { v } of trafico.lista) if (v.conductor === 'policia') marcas.push({ x: v.pos.x, z: v.pos.z, color: '#7fb2ff', r: 7, borde: false }); // las de ronda
   if (acciones.guia) marcas.push(acciones.marca);
-  ui.actualizar({ jugador: visible(), policia, accion, hayOpcion, camYaw: camara.yaw, t, bolsillo, armas, encargos, ciclo, suelto: entrada.suelto, marcas, tratos });
+  ui.actualizar({ jugador: visible(), policia, accion, hayOpcion, camYaw: camara.yaw, t, bolsillo, armas, encargos, ciclo, suelto: entrada.suelto, marcas, tratos, progreso, mandados });
   entrada.finCuadro();
 }
 
@@ -333,6 +376,8 @@ function pausar() {
   entrada.activa = false;
   entrada.soltar();
   audio.pausar(true);
+  progreso.guardar();
+  ui.partida(progreso);
   ui.portada(true, true);
 }
 ui.el.portada.addEventListener('click', jugar);
@@ -345,6 +390,7 @@ addEventListener('keydown', (e) => { if (e.code === 'Escape' && !document.pointe
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 // Tocar cualquier cosa despierta el sonido si el teléfono lo durmió
 for (const e of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, () => { if (estado === 'jugando') audio.despertar(); }, { capture: true, passive: true });
+addEventListener('pagehide', () => { if (estado !== 'inicio') progreso.guardar(); });
 addEventListener('resize', ajustar);
 addEventListener('orientationchange', () => setTimeout(ajustar, 300)); // iOS avisa antes de cambiar el tamaño
 function ajustar() {
@@ -356,4 +402,4 @@ ajustar();
 render.setAnimationLoop(cuadro);
 
 // Solo en desarrollo: acceso desde la consola del navegador
-if (import.meta.env.DEV) window.juego = { mundo, barrio, interiores, contactos, mangos, camara, render, calidad, tactil, acciones, puestos, tratos, audio, pantalla, entrada, avanzar, montarse, get estado() { return estado; } };
+if (import.meta.env.DEV) window.juego = { mundo, rutina, ambiente, mandados, progreso, barrio, interiores, contactos, mangos, camara, render, calidad, tactil, acciones, puestos, tratos, audio, pantalla, entrada, avanzar, montarse, get estado() { return estado; } };
