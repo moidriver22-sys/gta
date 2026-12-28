@@ -30,6 +30,7 @@ export class Acciones {
       ['basket', 'Básquet', null, () => this._ir(juegos, [juegos.basket.pos], 'El balón de básquet', /básquet/)],
       ['futbol', 'Fútbol', null, () => this._ir(juegos, [juegos.futbol.pos], 'El balón de fútbol', /Patear/)],
       ['glock', 'Glock', () => (mundo.armas.tiene ? (mundo.armas.enMano ? 'guardar' : 'sacar') : 'comprar'), () => (mundo.armas.tiene ? sistemas.entrada.tocar('KeyQ') : this._guiar(contacto('catire'), 'El Catire'))],
+      ['minitecas', 'Minitecas', () => (mundo.minitecas.oyendo(mundo.jugador)?.miniteca.corto ?? 'música'), () => mundo.minitecas.abrir(mundo)],
       ['agachar', 'Agacharse', () => (mundo.jugador.agachado ? 'pararse' : ''), tecla('KeyC')],
       ['celebrar', 'Saludar', null, tecla('KeyV')],
       ['hora', 'Cambiar hora', () => mundo.ciclo.momento, tecla('KeyT')],

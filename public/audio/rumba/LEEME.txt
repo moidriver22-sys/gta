@@ -1,18 +1,19 @@
-Pon aquí tu música (.mp3, .ogg o .wav). Rotan solas al terminar.
+Pon aquí tu música (.mp3, .ogg o .wav). Rota sola al terminar.
 
-  audio/rumba/mis_canciones/   TUS TEMAS: mandan en las tres rumbas y en las corneticas
+Hay tres minitecas. Cada una usa la primera carpeta de su lista que tenga archivos:
 
-Con algo en mis_canciones/, el reguetón genérico no suena, y el vallenato y la salsa entran
-una vez cada cuatro temas tuyos. Si la vacías, cada rumba vuelve a su género:
+  Salsa Baúl              salsa_baul/, y si está vacía, salsa_y_calle/
+  Reggaetón Old School    reggaeton_viejo/, y si está vacía, reggaeton/
+  MoyC (Mis Canciones)    mis_canciones/
 
-  audio/rumba/reggaeton/       la miniteca de la cancha
-  audio/rumba/vallenato/       la parranda del malecón
-  audio/rumba/salsa_y_calle/   la rumba de la licorería, en la avenida
-  audio/rumba/                 lo que esté suelto cuenta como mis_canciones/
+En el juego se cambian con I, en Acciones > Minitecas o en la mesa del DJ, para cada rumba y para el celular.
 
-  audio/rumba/voces/           voces del DJ y los vecinos (ver su LEEME)
-  audio/rumba/cornetica/       lo que suena en las corneticas de los vecinos
+Otras carpetas:
 
-Al arrancar, la consola del navegador (F12) lista las pistas de cada género y avisa si falta alguno.
-Una carpeta vacía suena con el ritmo sintetizado de ese género.
+  cornetica/    lo que suena en las corneticas de los vecinos; si está vacía, mis_canciones/
+  vallenato/    lo que suena en la cornetica de Rancho Grande
+  voces/        voces del DJ y los vecinos (ver su LEEME)
+
+Al arrancar, la consola del navegador (F12) lista las pistas de cada miniteca.
+Si no hay ningún archivo, suena un ritmo sintetizado.
 Autores y licencias de las pistas incluidas: CREDITOS.md.

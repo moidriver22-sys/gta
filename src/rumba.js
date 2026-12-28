@@ -108,37 +108,27 @@ function banda(a, d) {
 /** Nombre de archivo a dirección. Las comas y demás van tal cual: Vite no encuentra el archivo si llegan como %2C. */
 export const ruta = (p) => encodeURI(p).replace(/[?#]/g, encodeURIComponent);
 
-/** Carpeta con los temas del dueño del juego: mandan en todas las rumbas. */
+/** Carpeta con los temas del dueño del juego. */
 export const MIAS = 'mis_canciones/';
-const CADA = 4; // en las rumbas de vallenato y salsa, uno de su género cada tantos temas míos
 
 const barajar = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
-let orden = null; // el mismo repertorio barajado una vez por partida; cada rumba arranca en otro punto para no repetir a la vez
+const ordenes = new Map(); // cada carpeta se baraja una vez por partida, y cada rumba arranca en otro punto: así dos no suenan igual a la vez
 
-/**
- * La rotación de una rumba. Con temas en mis_canciones/, suenan esos; el reguetón genérico se queda callado
- * y el vallenato y la salsa entran de vez en cuando. Sin temas propios, cada zona pone su género.
- */
-function programar(pistas, fiesta, vuelta) {
-  const mias = pistas.filter((p) => p.startsWith(MIAS) || !p.includes('/')), genero = barajar(pistas.filter((p) => p.startsWith(`${fiesta.genero}/`) || p.startsWith(`${fiesta.id}/`)));
-  if (!mias.length) return genero;
-  if (orden?.length !== mias.length) orden = barajar([...mias]);
-  const n = Math.floor((vuelta * mias.length) / 3) % mias.length, l = [...orden.slice(n), ...orden.slice(0, n)];
-  if (fiesta.genero === 'reggaeton' || fiesta.genero === 'cornetica') return l;
-  return l.flatMap((p, i) => (i % CADA === CADA - 1 && genero.length ? [p, genero[Math.floor(i / CADA) % genero.length]] : [p]));
+/** Los archivos de la primera carpeta que tenga alguno, en el orden de esta partida. */
+function programar(pistas, carpetas, vuelta) {
+  const c = carpetas.find((k) => pistas.some((p) => p.startsWith(k)));
+  if (!c) return [];
+  if (!ordenes.has(c)) ordenes.set(c, barajar(pistas.filter((p) => p.startsWith(c))));
+  const l = ordenes.get(c), n = Math.floor((vuelta * l.length) / 4) % l.length;
+  return [...l.slice(n), ...l.slice(0, n)];
 }
 
-/** Las carpetas de public/audio/rumba/ y cómo se llama cada género. */
-export const GENEROS = { vallenato: 'Vallenato', reggaeton: 'Reguetón', salsa_y_calle: 'Salsa y rumba de calle' };
-
-/** Cuenta en la consola qué música encontró cada rumba y qué género quedó sin archivos. */
-export function informar(rumbas, pistas) {
-  const temas = pistas.filter((p) => p.startsWith(MIAS)).map((p) => p.slice(MIAS.length));
-  if (temas.length) console.info(`[rumba] Mis canciones (en todas las rumbas): ${temas.length}\n  ${temas.join('\n  ')}`);
-  for (const g of Object.keys(GENEROS)) {
-    const mias = pistas.filter((p) => p.startsWith(`${g}/`)).map((p) => p.split('/').pop()), zona = rumbas.find((r) => r.fiesta.genero === g)?.fiesta.nombre;
-    if (mias.length) console.info(`[rumba] ${GENEROS[g]} (${zona}): ${mias.length} pistas\n  ${mias.join('\n  ')}`);
-    else console.warn(`[rumba] ${GENEROS[g]} (${zona}): sin archivos en public/audio/rumba/${g}/; suena el ritmo sintetizado.`);
+/** Cuenta en la consola qué archivos encontró cada miniteca. */
+export function informar(minitecas, pistas) {
+  for (const m of Object.values(minitecas)) {
+    const l = programar(pistas, m.carpetas, 0);
+    if (l.length) console.info(`[rumba] ${m.nombre}, de ${l[0].split('/')[0]}/: ${l.length} pistas\n  ${l.map((p) => p.split('/').pop()).join('\n  ')}`);
+    else console.warn(`[rumba] ${m.nombre}: sin archivos en ${m.carpetas.join(' ni ')}; suena el ritmo sintetizado.`);
   }
 }
 
@@ -147,10 +137,12 @@ export function informar(rumbas, pistas) {
  * Sale por un paneo posicional; de lejos solo se oye el bajo y de cerca se abre todo.
  */
 export class Rumba {
-  constructor(audio, fiesta, pistas, { volumen = 0.95, oir = OIR, cerca = 6, vuelta = 0 } = {}) {
+  constructor(audio, fiesta, pistas, { volumen = 0.95, oir = OIR, cerca = 6, vuelta = 0, encima = false } = {}) {
     const c = audio.ctx;
     this.audio = audio;
     this.fiesta = fiesta;
+    this.todas = pistas;
+    this.vuelta = vuelta;
     this.volumen = volumen;
     this.oir = oir;
     this.agache = 1; // baja mientras habla el DJ
@@ -158,20 +150,31 @@ export class Rumba {
     this.filtro = c.createBiquadFilter();
     this.filtro.type = 'lowpass';
     this.filtro.frequency.value = 300;
-    this.pan = audio._pan(cerca, 1.5, 120);
-    audio._ubicar(this.pan, fiesta.pos);
-    this.bus.connect(this.filtro).connect(this.pan).connect(audio.afuera);
+    if (encima) this.bus.connect(this.filtro).connect(audio.maestro); // el celular va con el jugador: sin paneo ni pared
+    else {
+      this.pan = audio._pan(cerca, 1.5, 120);
+      audio._ubicar(this.pan, fiesta.pos);
+      this.bus.connect(this.filtro).connect(this.pan).connect(audio.afuera);
+    }
     this.banda = banda(audio, this.bus);
-    this.turno = 0;
-    this._ritmo(c.currentTime + 0.1);
-
-    this.pistas = programar(pistas, fiesta, vuelta);
-    this.pista = 0;
-    this.fallas = 0;
-    if (this.pistas.length) this._abrirArchivo();
+    this.cambiar();
   }
 
-  get suena() { return this.elemento ? this.pistas[this.pista].split('/').pop().replace(/\.\w+$/, '') : this.ritmo.nombre; }
+  /** Pone lo que diga la miniteca de su fiesta. Reusa el mismo reproductor: el iPhone solo deja sonar los que ya arrancaron con un toque. */
+  cambiar() {
+    const f = this.fiesta;
+    this.turno = this.pista = this.fallas = 0;
+    this._ritmo(this.audio.ctx.currentTime + 0.1);
+    this.pistas = programar(this.todas, f.miniteca?.carpetas ?? f.carpetas, this.vuelta);
+    this.conArchivo = this.pistas.length > 0;
+    if (!this.conArchivo) { this.elemento?.pause(); return; }
+    if (this.elemento) this._cargar(); else this._abrirArchivo();
+  }
+
+  /** Arranca ya, dentro del toque del jugador. */
+  tocar() { if (this.conArchivo) this.elemento.play().catch(() => {}); }
+
+  get suena() { return this.conArchivo ? this.pistas[this.pista].split('/').pop().replace(/\.\w+$/, '') : this.ritmo.nombre; }
 
   _ritmo(t) {
     this.ritmo = RITMOS[this.fiesta.ritmos[this.turno % this.fiesta.ritmos.length]];
@@ -187,10 +190,10 @@ export class Rumba {
     e.addEventListener('ended', () => this._siguiente());
     e.addEventListener('playing', () => { this.fallas = 0; });
     e.addEventListener('error', () => {
-      if (!this.elemento) return;
+      if (!this.conArchivo) return;
       console.info(`[rumba] No se pudo leer ${this.pistas[this.pista]}; paso a la siguiente.`);
       this.fallas++;
-      if (this.fallas >= this.pistas.length) { this.elemento = null; this._ritmo(this.audio.ctx.currentTime + 0.1); } else this._siguiente();
+      if (this.fallas >= this.pistas.length) { this.conArchivo = false; this._ritmo(this.audio.ctx.currentTime + 0.1); } else this._siguiente();
     });
     this._cargar();
   }
@@ -215,7 +218,7 @@ export class Rumba {
     const nivel = animo <= 0 ? 0 : (0.4 + 0.6 * animo) * (this.fiesta.susto > 0 ? 0.06 : 1); // de mañana bajito; tras un peo, casi callada
     this.audio._ir(this.filtro.frequency, 260 + 15000 * clamp(1 - d / (this.oir * 0.457), 0, 1) ** 2, 0.15);
     this.audio._ir(this.bus.gain, turno ? this.volumen * this.agache * nivel * clamp((this.oir - d) / (this.oir * 0.43), 0, 1) : 0, 0.2);
-    if (this.elemento) {
+    if (this.conArchivo) {
       if (cerca && this.elemento.paused && !this.elemento.error) this.elemento.play().catch(() => {});
       else if (!cerca && !this.elemento.paused) this.elemento.pause();
       return;

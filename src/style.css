@@ -21,7 +21,7 @@ body { font: 500 15px/1.35 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Ar
 .ayuda h2:first-child { margin-top: 0; }
 .ayuda dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; }
 .ayuda dd { margin: 0; }
-@media (max-height: 719px) { .ayuda { display: flex; gap: 12px; font-size: 11px; padding: 8px 10px; } .ayuda div + div h2 { margin-top: 0; } } /* ventana baja: en columnas, para no meterse bajo el mapa */
+@media (max-height: 767px) { .ayuda { display: flex; gap: 12px; font-size: 11px; padding: 8px 10px; } .ayuda div + div h2 { margin-top: 0; } } /* ventana baja: en columnas, para no meterse bajo el mapa */
 kbd { font: inherit; font-size: 12px; display: inline-block; min-width: 22px; padding: 0 6px; text-align: center; background: var(--crema); color: var(--tinta); border-radius: 4px; }
 
 .calor { position: absolute; top: 20px; right: 20px; text-align: right; }
@@ -216,7 +216,7 @@ button { touch-action: none; }
 .racimo .on { border-color: var(--sol); background: rgb(120 84 10 / 0.85); }
 .racimo .hundido { background: var(--crema); color: var(--tinta); }
 
-.menu { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(var(--u) + 28px + env(safe-area-inset-bottom)); width: min(560px, calc(100vw - 200px)); padding: 8px; display: none; grid-template-columns: repeat(5, 1fr); gap: 6px; background: rgb(27 21 18 / 0.94); border-radius: 12px; }
+.menu { position: absolute; right: calc(14px + env(safe-area-inset-right)); bottom: calc(var(--u) + 28px + env(safe-area-inset-bottom)); width: min(560px, calc(100vw - 200px)); padding: 8px; display: none; grid-template-columns: repeat(6, 1fr); gap: 6px; background: rgb(27 21 18 / 0.94); border-radius: 12px; }
 .menu.visible { display: grid; }
 .menu button { min-height: 52px; padding: 5px 4px; border: 0; border-radius: 8px; background: #3a2d25; display: grid; align-content: center; justify-items: center; font-size: 13px; line-height: 1.1; text-align: center; }
 .menu button:active { background: var(--crema); color: var(--tinta); }
@@ -515,3 +515,12 @@ button { touch-action: none; }
 .guia svg { vertical-align: -4px; }
 .guia p { margin-bottom: 14px; font-size: 14px; }
 .portada .guia button { width: 100%; font-size: 17px; min-height: 44px; padding: 10px 16px; background: var(--sol); }
+
+/* ───────── Minitecas ───────── */
+.minitecas li small { overflow-wrap: anywhere; }
+.minitecas a { justify-self: start; padding: 6px 0; font-size: 13px; font-weight: 700; color: var(--sol); touch-action: manipulation; }
+.minitecas a:focus-visible { outline: 3px solid var(--sol); }
+.minitecas [hidden] { display: none; }
+@media (orientation: portrait) and (max-width: 640px) { .minitecas .lengua { flex: 1; display: grid; grid-template-columns: 1fr 1fr; } .minitecas header { align-items: start; } }
+.hoja, .sala, .activas ul { overscroll-behavior: contain; }
+#ui .hoja, #ui .hoja *, #ui .sala, #ui .sala * { touch-action: pan-y; } /* el dedo desliza las listas que no caben */

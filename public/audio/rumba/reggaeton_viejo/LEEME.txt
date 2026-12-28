@@ -1,0 +1,9 @@
+Aquí va el audio de la Miniteca Reggaetón Old School (.mp3, .ogg o .wav).
+
+Mix de referencia: "Mix REGGAETON VIEJO (Old School) // Daddy Yankee, Plan B, Don Omar, Calle 13, Y MÁS // Dj RuLoX", de Dj RuLoX
+https://youtu.be/aBM-571wvhM
+
+El juego no trae ese mix: es de Dj RuLoX y lleva canciones de otros artistas. Ponlo aquí solo si
+tienes el archivo y el permiso para publicarlo, y anótalo en CREDITOS.md.
+Mientras esta carpeta no tenga audio, suenan las pistas de reggaeton/.
+GitHub no acepta archivos de más de 100 MB: parte los mixes largos o expórtalos a 128 kbps.

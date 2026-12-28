@@ -14,6 +14,13 @@ Si compartes el juego, mantén este archivo: todas exigen dar crédito.
 | Salsa y calle | Julio la Salsa: Si tu supieras | CC BY-SA 3.0 | jamendo-097465 |
 | Salsa y calle | Los KLS: Se me chispoteo (salsa choke) | CC BY 3.0 | jamendo-145502 |
 
+## Mixes enlazados
+
+El juego enlaza estos mixes de YouTube como referencia, pero no incluye su audio.
+
+- Miniteca Salsa Baúl: "🔥SALSA BAUL PESAO 🔥| VOL2 🚀| DJ DOBLE AA 😎", de DJ DOBLE AA. https://youtu.be/r--Tw8PayV4
+- Miniteca Reggaetón Old School: "Mix REGGAETON VIEJO (Old School) // Daddy Yankee, Plan B, Don Omar, Calle 13, Y MÁS // Dj RuLoX", de Dj RuLoX. https://youtu.be/aBM-571wvhM
+
 ## Antes de publicar o vender el juego
 
 - **Calambuco** es solo para uso no comercial. Quita sus dos temas si el juego genera dinero.

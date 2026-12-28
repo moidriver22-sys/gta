@@ -16,7 +16,7 @@ npm run dev
 | `src/vehicles.js` | `CATALOGO` (modelos y física de cada moto o carro) y choques |
 | `src/player.js` | Jugador y cámara |
 | `src/police.js` | PoliCarabobo: sospecha, estrellas, rondas, patrullas, oficiales a pie, arresto y armas (`FUEGO`: qué usan en cada nivel) |
-| `src/party.js` | Las rumbas (`RUMBAS`): lugar, género, luces y bailarines |
+| `src/party.js` | Las rumbas (`RUMBAS`): lugar, letrero, luces y bailarines |
 | `src/npc.js` | La gente: rondas, bailes y reacciones (correr, agacharse, mirar, manos arriba, volver a lo suyo) |
 | `src/trafico.js` | Carros, motos, bicis y autobuses: seguir al de adelante, rebasar, orillarse y reaccionar |
 | `src/rutina.js` | Cuánta vida hay en cada sitio según la hora (`TABLA`) |
@@ -27,7 +27,8 @@ npm run dev
 | `src/modelos.js` | Modelos 3D de motos y carros |
 | `src/audio.js` | Mezcla general, ambiente de cada zona (`_ambiente`), pasos, sirenas, corneta y choques |
 | `src/motores.js` | Sonido de cada motor (`PERFILES`), sintetizado o desde archivo |
-| `src/rumba.js` | Música de las rumbas: qué rota en cada una (`programar`), pistas locales o `RITMOS` sintetizados |
+| `src/minitecas.js` | Las tres minitecas (`MINITECAS`), cuál suena en cada rumba y en el celular, y su panel |
+| `src/rumba.js` | El reproductor: pistas locales que rotan o `RITMOS` sintetizados |
 | `src/puestos.js` | Puestos de comida (`PUESTOS`): despachar por turnos y llevar pedidos |
 | `src/tratos.js` | Tratos discretos: proveedor, compradores (`COMPRADORES`) y medidor de discreción |
 | `src/ui.js`, `src/style.css` | HUD, minimapa, portada |
@@ -66,6 +67,7 @@ npm run dev
 | V / F | celebrar / subir a un vehículo | | | B | guía al puesto de comida más cercano |
 | | | L | sirena (de guardia, en patrulla) | J | cártel, o aceptar la invitación |
 | | | | | X | guía al próximo trato discreto |
+| | | | | I | minitecas y música del celular |
 
 Espacio (o correr de frente) pasa por encima de muros bajos. Agachado te ven menos y te tapan hasta los muros bajos. Si te agarran, Espacio repetido te suelta mientras tengas aire.
 
@@ -132,8 +134,9 @@ Pon `pared.jpg`, `asfalto.jpg` y `acera.jpg` en `public/texturas/`. Las que falt
 ## Audio propio
 
 - `public/audio/motos/`: `calle_loop`, `alta_loop`, `carro_loop` (.wav, .mp3 u .ogg).
-- `public/audio/rumba/mis_canciones/`: tus temas (.mp3, .ogg o .wav). Mandan en las tres rumbas; el nombre del archivo es el que sale en pantalla.
-- `public/audio/rumba/`: una carpeta por género: `reggaeton/` (cancha), `vallenato/` (malecón) y `salsa_y_calle/` (licorería). Licencias en `CREDITOS.md`.
+- `public/audio/rumba/mis_canciones/`: tus temas, para la Miniteca MoyC. El nombre del archivo es el que sale en pantalla.
+- `public/audio/rumba/salsa_baul/` y `reggaeton_viejo/`: el audio propio de esas dos minitecas. Mientras estén vacías suenan `salsa_y_calle/` y `reggaeton/`. Licencias en `CREDITOS.md`.
+- Las minitecas se cambian con `I`, en **Acciones** o en la mesa del DJ. Solo cambia lo que oye cada quien, no lo de toda la sala.
 
 - `public/audio/armas/`, `public/audio/rumba/voces/` y `public/audio/rumba/cornetica/`: disparos, voces del DJ y los vecinos, y música de las corneticas. Los nombres están en el `LEEME.txt` de cada carpeta.
 

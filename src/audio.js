@@ -2,6 +2,7 @@ import archivos from 'virtual:archivos';
 import { clamp } from './utils.js';
 import { PERFILES, VozMotor, sintetizarLazo } from './motores.js';
 import { Rumba, informar, ruta, MIAS } from './rumba.js';
+import { MINITECAS } from './minitecas.js';
 
 const hz = (n) => 440 * 2 ** ((n - 69) / 12);
 
@@ -25,7 +26,7 @@ export class Audio {
   }
 
   /** Llamar desde un gesto del usuario (los navegadores lo exigen). */
-  iniciar(fiestas) {
+  iniciar(fiestas, celular) {
     if (this.ctx) return this.ctx.resume();
     // En iPhone: que suene aunque esté activado el modo silencio, como cualquier juego
     this.usarMicro(this.sesion !== 'playback');
@@ -90,10 +91,13 @@ export class Audio {
     });
 
     this.rumbas = fiestas.map((f, i) => new Rumba(this, f, archivos.rumba, { vuelta: i }));
-    informar(this.rumbas, archivos.rumba);
-    this.corneticas = (this.puestos ?? []).map((p, i) => new Rumba(this, { pos: p, genero: 'cornetica', id: 'cornetica', ritmos: p.ritmos }, ((l) => (l.length ? l : archivos.rumba.filter((f) => f.startsWith(MIAS))))(archivos.rumba.filter((f) => f.startsWith('cornetica/'))), { volumen: 0.42, oir: 34, cerca: 2.6, vuelta: i + 1.5 }));
+    this.celular = new Rumba(this, celular, archivos.rumba, { volumen: 0.34, vuelta: 3, encima: true });
+    informar(MINITECAS, archivos.rumba);
+    // Corneticas de los vecinos: lo de su carpeta o los temas propios; la de Rancho Grande se queda con el vallenato
+    this.corneticas = (this.puestos ?? []).map((p, i) => new Rumba(this, { pos: p, ritmos: p.ritmos, carpetas: p.ritmos[0] === 'vallenato' ? ['cornetica/', 'vallenato/', MIAS] : ['cornetica/', MIAS] }, archivos.rumba, { volumen: 0.42, oir: 34, cerca: 2.6, vuelta: i + 0.5 }));
+    this.musica = [...this.rumbas, ...this.corneticas, this.celular];
     // Los teléfonos exigen que cada pista y la voz arranquen dentro de un toque; las que estén lejos se pausan solas
-    for (const r of [...this.rumbas, ...this.corneticas]) r.elemento?.play().catch(() => {});
+    for (const r of this.musica) r.tocar();
     if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
     return c.resume();
   }
@@ -211,6 +215,9 @@ export class Audio {
     return { f, vol };
   }
 
+  /** El reproductor de una rumba o del celular; nada si el sonido no ha arrancado. */
+  rumbaDe(fiesta) { return this.musica?.find((r) => r.fiesta === fiesta); }
+
   /** Compás en negras de una fiesta; sin audio usa el reloj del juego. */
   pulso(fiesta) {
     const r = this.ctx?.state === 'running' && this.rumbas.find((o) => o.fiesta === fiesta);
@@ -244,7 +251,7 @@ export class Audio {
     if (!this.ctx) return;
     this._nivel();
     if (!si) { this.ctx.resume(); return; }
-    [...this.rumbas, ...this.corneticas].forEach((r) => r.pausar());
+    this.musica.forEach((r) => r.pausar());
     window.speechSynthesis?.cancel();
     if (!this.enSala) this.ctx.suspend();
   }
@@ -470,8 +477,8 @@ export class Audio {
 
     // Cada canción que suena es un MP3 descomprimiéndose: en el teléfono, solo las dos más cercanas
     let a = Infinity, b = Infinity;
-    if (this.ligero) for (const l of [this.rumbas, this.corneticas]) for (const r of l) { const d = r.lejos(J); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
-    for (const l of [this.rumbas, this.corneticas]) for (const r of l) r.actualizar(J, !this.ligero || r.lejos(J) <= b);
+    if (this.ligero) for (const r of this.musica) { const d = r.lejos(J); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+    for (const r of this.musica) r.actualizar(J, !this.ligero || r.lejos(J) <= b);
   }
 
   /** Los dos vehículos ajenos más cercanos también se oyen; cada voz se queda con el suyo mientras siga cerca. */

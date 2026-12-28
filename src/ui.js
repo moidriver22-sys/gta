@@ -11,7 +11,7 @@ const CONTROLES = [
   ['A pie', [['WASD', 'caminar'], ['Shift', 'correr'], ['Espacio', 'saltar o trepar'], ['C', 'agacharse (sigilo)'], ['V', 'saludar o celebrar'], ['E', 'acción (o clic)'], ['F', 'subir a moto o carro']]],
   ['Hierro', [['Q', 'sacar o guardar'], ['Clic', 'disparar'], ['Clic der.', 'apuntar'], ['R', 'recargar']]],
   ['Manejando', [['WASD', 'acelerar y girar'], ['Espacio', 'freno de mano'], ['Shift', 'caballito (KLR / DR)'], ['H', 'corneta'], ['L', 'sirena (de guardia)'], ['R', 'provocar'], ['F', 'bajarse']]],
-  ['General', [['K', 'golpes, cártel y policía'], ['G', 'un golpe al azar'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ...(HAY_RED ? [['J', 'cártel (en sala)'], ['Y', 'hablar (en sala)'], ['U', 'voz: cerca o banda'], ['O', 'mantener o abierto']] : []), ['Tab', 'ocultar ayuda']]],
+  ['General', [['K', 'golpes, cártel y policía'], ['G', 'un golpe al azar'], ['I', 'minitecas y celular'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ...(HAY_RED ? [['J', 'cártel (en sala)'], ['Y', 'hablar (en sala)'], ['U', 'voz: cerca o banda'], ['O', 'mantener o abierto']] : []), ['Tab', 'ocultar ayuda']]],
 ];
 /** Botones de la pantalla: [tecla, código, texto, dónde ('pie' | 'manejo' | '' en ambos), dato que muestra]. */
 const BOTONES = [

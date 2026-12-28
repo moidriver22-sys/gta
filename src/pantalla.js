@@ -18,7 +18,9 @@ export class Pantalla {
     this.vertical.addEventListener('change', () => this.revisar());
     // Safari no respeta el bloqueo de zoom de la etiqueta viewport
     for (const e of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(e, (x) => x.preventDefault(), { passive: false });
-    document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    // El dedo no mueve la página, salvo dentro de una lista que no cabe
+    const lista = (e) => { const l = e.touches.length === 1 && e.target.closest?.('.hoja, .activas ul, .sala'); return l && (l.scrollHeight > l.clientHeight + 1 || l.matches('ul')); };
+    document.addEventListener('touchmove', (e) => { if (e.cancelable && !lista(e)) e.preventDefault(); }, { passive: false });
     this.revisar();
   }
 

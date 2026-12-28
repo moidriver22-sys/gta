@@ -43,6 +43,7 @@ import { Cartel } from './cartel.js';
 import { Turno } from './turno.js';
 import { Carcel } from './carcel.js';
 import { Movidas } from './movidas.js';
+import { Minitecas } from './minitecas.js';
 import { ZULIA, zonaDe } from './lugares.js';
 
 const lienzo = document.getElementById('juego');
@@ -75,7 +76,7 @@ const armas = new Armas(jugador, camara);
 const consumo = new Consumo(jugador, bolsillo);
 const contactos = new Contactos(escena, npcs);
 const encargos = new RobRun(escena, jugador);
-const turno = new Turno(escena), carcel = new Carcel(ui.raiz), movidas = new Movidas(ui.raiz);
+const turno = new Turno(escena), carcel = new Carcel(ui.raiz), movidas = new Movidas(ui.raiz), minitecas = new Minitecas(ui.raiz, fiestas, audio, (t) => ui.aviso(t));
 const mangos = new Mangos(escena, mapa.mangos, jugador);
 const juegos = new Juegos(escena, mapa.colisiones, npcs, jugador, ui);
 const puestos = new Puestos(escena, mapa.colisiones, npcs, interiores.puertas, ui);
@@ -90,7 +91,7 @@ ui.alAvisar = (tipo) => tipo && audio.aviso(tipo === 'bien');
 /** Lo que cada sistema necesita de los demás. */
 const mundo = {
   escena, colisiones: mapa.colisiones, efectos, vehiculos, trafico, npcs, fiestas, jugador, policia, audio, ui, camara,
-  ciclo, bolsillo, armas, consumo, encargos, juegos, voces, puestos, tratos, mandados, progreso, ambiente, turno, carcel, movidas, liberarCursor, saludar,
+  ciclo, bolsillo, armas, consumo, encargos, juegos, voces, puestos, tratos, mandados, progreso, ambiente, turno, carcel, movidas, minitecas, liberarCursor, saludar,
   alAtropellar(v, n) {
     audio.choque(n.pos, 5);
     if (v.conductor !== 'jugador' || (jugador.poli && n.ladron)) return;
@@ -121,8 +122,8 @@ function saludar() {
 /** Lo que se hace con E: cada sistema dice qué ofrece donde está parado el jugador, y gana lo más cercano. */
 let opcion = null; // la de este momento; se busca unas 20 veces por segundo, y siempre al apretar E
 /** Con un panel abierto (cartas, puesto o movidas), el teclado es del panel. */
-const ocupado = () => juegos.jugandoCartas || !!puestos.abierto || !!movidas.abierto;
-const conOpciones = [encargos, mandados, puestos, tratos, juegos, interiores, contactos, mangos, armas, ...fiestas];
+const ocupado = () => juegos.jugandoCartas || !!puestos.abierto || !!movidas.abierto || !!minitecas.abierto;
+const conOpciones = [encargos, mandados, puestos, tratos, juegos, interiores, contactos, mangos, armas, minitecas, ...fiestas];
 const deGuardia = [turno, juegos, interiores, mangos], enLaZulia = [carcel]; // con el uniforme puesto no hay movidas
 function buscarOpcion() {
   if (jugador.vehiculo || jugador.accion?.quieto || ocupado() || juegos.conBalon) return null;
@@ -299,7 +300,7 @@ function anunciarRumba() {
   const f = fiestas.find((o) => Math.hypot(o.pos.x - jugador.pos.x, o.pos.z - jugador.pos.z) < (o === rumbaActual ? 26 : 17)) ?? null;
   if (f && f !== rumbaActual) {
     const r = audio.rumbas.find((o) => o.fiesta === f);
-    ui.aviso(f.animo <= 0 ? `${f.nombre}: ahora está recogida, arranca por la tarde` : r ? `${f.nombre}: ${r.suena}` : f.nombre);
+    ui.aviso(f.animo <= 0 ? `${f.nombre}: ahora está recogida, arranca por la tarde` : `${f.miniteca.nombre}${r ? `: ${r.suena}` : ''}`);
   }
   rumbaActual = f;
 }
@@ -344,6 +345,7 @@ function terminar(como) {
   estado = 'fin';
   porArrestar = null;
   movidas.cerrar();
+  minitecas.cerrar();
   juegos.mesa.cerrar();
   juegos.soltar();
   puestos.cancelar();
@@ -413,6 +415,8 @@ function avanzar(dt) {
       if (entrada.pulsada('KeyK') || (movidas.abierto && entrada.pulsada('Escape'))) { if (movidas.abierto) movidas.cerrar(); else if (!ocupado()) movidas.abrir(jugador.poli ? 'guardia' : 'golpes', mundo); }
       if (entrada.pulsada('KeyJ') && !ocupado()) { if (cartel.invitacion) cartel.aceptar(); else movidas.abrir('cartel', mundo); }
       movidas.actualizar(dt);
+      if (entrada.pulsada('KeyI') || (minitecas.abierto && entrada.pulsada('Escape'))) { if (minitecas.abierto) minitecas.cerrar(); else if (!ocupado()) minitecas.abrir(mundo); }
+      minitecas.actualizar(dt, jugador);
       if (entrada.pulsada('KeyZ') && !ocupado()) liberarCursor(!entrada.suelto);
       if (entrada.pulsada('KeyT') && !ocupado()) { ciclo.adelantar(); ui.aviso('Pasan las horas…'); }
       if (entrada.pulsada('KeyV') && !ocupado() && !saludar()) jugador.gesto('celebrar', 1.5, false);
@@ -496,7 +500,7 @@ function avanzar(dt) {
   audio.actualizar(dt, datosAudio);
   const hayOpcion = !!opcion && estado === 'jugando';
   tactil.actualizar({ vehiculo: jugador.vehiculo, conBalon: juegos.conBalon, enMano: armas.enMano, hayOpcion, hayVehiculo: !!carro, jugandoCartas: ocupado(), sirena: jugador.poli && !!jugador.vehiculo?.partes.coctelera, sirenaOn: turno.sirena });
-  Object.assign(datosUI, { jugador: visible(), accion, hayOpcion, zona: zonaDe(visible().pos.x, visible().pos.z), camYaw: camara.yaw, t, suelto: entrada.suelto });
+  Object.assign(datosUI, { jugador: visible(), accion, hayOpcion, zona: zonaDe(visible().pos.x, visible().pos.z) + ((m) => (m ? ` · ♪ ${m.miniteca.corto}` : ''))(minitecas.oyendo(jugador)), camYaw: camara.yaw, t, suelto: entrada.suelto });
   ui.actualizar(datosUI);
   entrada.finCuadro();
 }
@@ -515,7 +519,7 @@ function liberarCursor(si) {
 ui.alTocar = (tecla) => { if (estado === 'jugando') entrada.tocar(tecla); };
 function jugar() {
   if (estado === 'jugando' || estado === 'fin') return;
-  audio.iniciar(fiestas);
+  audio.iniciar(fiestas, minitecas.radio);
   audio.pausar(false);
   estado = 'jugando';
   entrada.activa = true;
@@ -562,4 +566,4 @@ calentar();
 render.setAnimationLoop(cuadro);
 
 // Solo en desarrollo: acceso desde la consola del navegador
-if (import.meta.env.DEV) window.juego = { mundo, rutina, ambiente, mandados, progreso, barrio, interiores, contactos, mangos, camara, render, calidad, tactil, acciones, puestos, tratos, audio, multi, voz, sala, vestibulo, cartel, turno, carcel, movidas, pantalla, entrada, avanzar, montarse, get estado() { return estado; } };
+if (import.meta.env.DEV) window.juego = { mundo, rutina, ambiente, mandados, progreso, barrio, interiores, contactos, mangos, camara, render, calidad, tactil, acciones, puestos, tratos, audio, multi, voz, sala, vestibulo, cartel, turno, carcel, movidas, minitecas, pantalla, entrada, avanzar, montarse, get estado() { return estado; } };

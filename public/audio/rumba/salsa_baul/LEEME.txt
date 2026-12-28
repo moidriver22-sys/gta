@@ -1,0 +1,9 @@
+Aquí va el audio de la Miniteca Salsa Baúl (.mp3, .ogg o .wav).
+
+Mix de referencia: "🔥SALSA BAUL PESAO 🔥| VOL2 🚀| DJ DOBLE AA 😎", de DJ DOBLE AA
+https://youtu.be/r--Tw8PayV4
+
+El juego no trae ese mix: es de DJ DOBLE AA y lleva canciones de otros artistas. Ponlo aquí solo si
+tienes el archivo y el permiso para publicarlo, y anótalo en CREDITOS.md.
+Mientras esta carpeta no tenga audio, suenan las pistas de salsa_y_calle/.
+GitHub no acepta archivos de más de 100 MB: parte los mixes largos o expórtalos a 128 kbps.

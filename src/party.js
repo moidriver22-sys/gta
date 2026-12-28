@@ -20,12 +20,11 @@ function cajaBirra(m, x, y, z, ry, llena) {
 const COLORES = [0xff2fa0, 0xffc21f, 0x25d6ff, 0x9a3bff, 0x3dff7a];
 const Y = 0.15;
 
-/** Las rumbas de Santa Cruz: dónde quedan y qué género pone cada una (`genero` es su carpeta en public/audio/rumba/;
- * `ritmos` es el respaldo sintetizado, ver rumba.js). */
+/** Las rumbas de Santa Cruz: dónde quedan y cómo se llaman. Qué suena en cada una lo decide minitecas.js. */
 export const RUMBAS = [
-  { id: 'cancha', nombre: 'La miniteca de la cancha', letrero: 'MINITECA LA BESTIA', lugar: LUGARES.fiesta, giro: 0, genero: 'reggaeton', ritmos: ['regueton', 'tropical'], luces: 2 },
-  { id: 'malecon', nombre: 'La parranda del malecón', letrero: 'SONIDO EL PORTEÑO', lugar: LUGARES.malecon, giro: 0, genero: 'vallenato', ritmos: ['vallenato'], gente: 9, luces: 1 },
-  { id: 'licoreria', nombre: 'La rumba de la licorería', letrero: 'SALSA EN LA AVENIDA', lugar: LUGARES.licoreria, giro: Math.PI / 2, genero: 'salsa_y_calle', ritmos: ['salsa', 'tropical'], gente: 8, luces: 1 },
+  { id: 'cancha', nombre: 'La miniteca de la cancha', letrero: 'MINITECA LA BESTIA', lugar: LUGARES.fiesta, giro: 0, luces: 2 },
+  { id: 'malecon', nombre: 'La parranda del malecón', letrero: 'SONIDO EL PORTEÑO', lugar: LUGARES.malecon, giro: 0, gente: 9, luces: 1 },
+  { id: 'licoreria', nombre: 'La rumba de la licorería', letrero: 'SALSA EN LA AVENIDA', lugar: LUGARES.licoreria, giro: Math.PI / 2, gente: 8, luces: 1 },
 ];
 
 const _m = new THREE.Matrix4(), _c = new THREE.Color(), _e = new THREE.Euler();
@@ -34,9 +33,9 @@ const MAT_CONO = MAT.color.clone(); // aparte: compartir material entre mallas s
 
 /** Una rumba: miniteca, luces al ritmo y gente bailando. */
 export class Fiesta {
-  constructor(escena, colisiones, npcs, { id, nombre, letrero: rotulo, lugar, giro, genero, ritmos, gente: cuantos = 13, luces = 3 }) {
+  constructor(escena, colisiones, npcs, { id, nombre, letrero: rotulo, lugar, giro, gente: cuantos = 13, luces = 3 }) {
     const { x, z } = lugar;
-    Object.assign(this, { id, nombre, genero, ritmos });
+    Object.assign(this, { id, nombre });
     this.compas = 0; // en negras; lo pone main.js desde el reloj del audio
     this.animo = 1; // 0 recogida, 1 a reventar; lo pone rutina.js
     this.susto = 0; // s que dura callada después de un peo
@@ -83,9 +82,12 @@ export class Fiesta {
     // Mástiles de la guirnalda
     for (const s of [-1, 1]) m.barra([s * 4.4, 0, 3.8], [s * 4.4, 4, 3.8], 0.09, 0x8d8373);
     g.add(m.malla(MAT.color));
-    const t = letrero(rotulo, 2.5, 0.5, { fondo: '#2a1f3d', tinta: '#ffd12e', borde: '#ff2fa0' });
-    t.position.set(0, Y + 0.6, -2.59);
-    g.add(t);
+    this.rotular = (miniteca) => { // el letrero de la mesa dice qué miniteca está puesta
+      if (this.rotulo) { this.rotulo.removeFromParent(); this.rotulo.material.map.dispose(); this.rotulo.material.dispose(); this.rotulo.geometry.dispose(); }
+      const t = this.rotulo = letrero(`${rotulo}\n${miniteca.toUpperCase()}`, 2.5, 0.7, { fondo: '#2a1f3d', tinta: '#ffd12e', borde: '#ff2fa0' });
+      t.position.set(0, Y + 0.6, -2.59);
+      g.add(t);
+    };
 
     const aviso = letrero('BIRRAS BIEN FRÍAS\nLA OSA', 0.85, 0.36, { fondo: '#1f5fae', tinta: '#ffffff', borde: '#f0c21f' });
     aviso.position.set(3.6, Y + 0.25, 0.885);
@@ -136,6 +138,7 @@ export class Fiesta {
       const p = w(a, b);
       colisiones.agregar(p.x - r, p.x + r, p.z - r, p.z + r, 1.1, true);
     }
+    this.cabina = w(0, -1.9); // delante de la mesa del DJ
     this.cavas = [w(3.6, 0.6), w(-3.9, 0.2)].map((c) => Object.assign(c, { fiesta: this }));
     // El bonche
     const gente = [[0, -4, Math.PI * 0, 2]];
