@@ -60,14 +60,15 @@ export class Multijugador {
       canal.on('presence', { event: 'sync' }, () => { conocida(); if (this.sala && this.canal === canal) this._presentes(); });
       canal.on('broadcast', { event: 'senal' }, ({ payload }) => this._senal(payload));
       canal.on('broadcast', { event: 'estado' }, ({ payload }) => { const r = this.remotos.get(payload?.de); if (r && !r.directo) r.recibir(payload.e, this.reloj); });
+      // La primera conexión puede tardar varios segundos (servidor dormido, datos móviles)
       const conecta = new Promise((r) => {
         canal.subscribe((e) => {
           if (this.canal !== canal) return;
           if (e === 'SUBSCRIBED') { r(true); if (this.sala) { this._poner('dentro'); canal.track(this.yo); } } // también al volver de un corte
-          else { r(false); if (this.sala) this._poner('cortado'); }
+          else if (this.sala) this._poner('cortado'); // entrando, la biblioteca vuelve a intentarlo sola
         });
       });
-      if (!(await Promise.race([conecta, pausa(9000).then(() => false)]))) return falla('No hay conexión con la sala. Revisa el internet y prueba otra vez');
+      if (!(await Promise.race([conecta, pausa(20000).then(() => false)]))) return falla('No hay conexión con la sala. Revisa el internet y prueba otra vez');
       await Promise.race([primera, pausa(1500)]);
       if (this.turno !== turno) return null;
       const hay = this._leer();
