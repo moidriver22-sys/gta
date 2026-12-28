@@ -184,7 +184,7 @@ export class Sala {
         if (r) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = r.id; b.textContent = r.callado ? 'Oír' : 'Callar'; li.append(b); }
         return li;
       };
-      e.gente.replaceChildren(fila(`${red.yo.nombre} (tú)`, red.yo.combo, red.estado === 'cortado' ? 'reconectando' : ''), ...red.lista.map((r) => fila(r.nombre, quien(r), r.directo ? '' : 'conectando, todavía sin voz', r)));
+      e.gente.replaceChildren(fila(`${red.yo.nombre} (tú)`, red.yo.combo, red.estado === 'cortado' ? 'reconectando' : ''), ...red.lista.map((r) => fila(r.nombre, quien(r), r.directo ? (r.relevo ? 'por relevo' : '') : r.sinVoz ? 'sin voz todavía, reintentando' : 'conectando la voz…', r)));
     }
     this.panel.querySelector('[data-h=cerrar]').textContent = d ? 'Jugar' : 'Cerrar';
     e.micro.textContent = { apagado: 'Prender el micrófono', pidiendo: 'Esperando el permiso…', listo: 'Apagar el micrófono' }[voz.estado];
@@ -210,7 +210,7 @@ export class Sala {
     this._pon('micro', h.micro.children[1], voz.estado === 'apagado' ? 'Activar' : voz.estado === 'pidiendo' ? 'Permiso…' : voz.forma === 'mantener' ? (abierto ? 'Hablando' : 'Mantén') : abierto ? 'Abierto' : 'Silencio');
     let quien = '';
     for (const r of red.lista) if (r.hablando && r.oigo > 0.02) quien += `${quien ? ', ' : ''}${r.nombre}`;
-    this._pon('quien', h.quien, red.estado === 'cortado' ? 'Reconectando…' : quien ? `Habla ${quien}` : `${red.lista.length + 1} en la sala`);
+    this._pon('quien', h.quien, red.estado === 'cortado' ? 'Reconectando…' : quien ? `Habla ${quien}` : `${red.lista.length + 1} en la sala${red.lista.some((r) => r.sinVoz) ? ' · sin voz con ' + red.lista.filter((r) => r.sinVoz).length : ''}`);
     if (this.memo.oye !== !!quien) { this.memo.oye = !!quien; this.hud.classList.toggle('oye', !!quien); }
   }
 }

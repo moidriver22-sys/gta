@@ -64,7 +64,10 @@ export class Remoto {
     this.ultimo = 0; // cuándo llegó lo último
     this.nacio = null;
     this.limite = Infinity;
-    this.intentos = 0;
+    this.intentos = this.vueltas = 0; // llamadas repetidas, y conexiones armadas desde la última que sirvió
+    this.espera = null; // desde cuándo no hay conexión con esa persona
+    this.causa = null; // por qué falló la última llamada
+    this.sinVoz = this.relevo = false; // no hubo camino; o lo hay, pero por el TURN
     this.visto = false; // ya mandó dónde está
     this.ausente = this.callado = false;
     Object.assign(this, { genero: 'h', poli: false, cartel: null, golpe: null, sirena: false, preso: false, estrellas: 0, fichada: 0, ultimoGolpe: -1 }); // su ficha, ver multiplayer.js
@@ -82,7 +85,7 @@ export class Remoto {
     this.marca = { x: 0, z: 0, color: '#fff', r: 9 }; // en el minimapa
   }
 
-  get directo() { return this.dc?.readyState === 'open'; }
+  get directo() { return this.dc?.readyState === 'open' && this.pc?.connectionState !== 'failed'; }
   get hablando() { return !!(this.f & F.hablando); }
   get adentro() { return !!(this.f & F.adentro); }
   get modo() { return this.f & F.banda ? 'banda' : 'cerca'; }

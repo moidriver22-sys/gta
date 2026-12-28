@@ -2,6 +2,7 @@ import { Remoto } from './remotos.js';
 import { leerCartel } from './cartel.js';
 import { GOLPES, ENTREGAS } from './robrun.js';
 import { clamp } from './utils.js';
+import { RED, HAY_TURN, anunciar, vigilar, motivo, porRelevo } from './hielo.js';
 
 /**
  * Jugar en la misma sala. Supabase Realtime solo presenta a los jugadores (quién está y cómo conectarse);
@@ -13,13 +14,11 @@ export const HAY_RED = !!(URL_RED && CLAVE_RED && window.RTCPeerConnection);
 
 export const MAXIMO = 6; // personas por sala: cada teléfono manda su voz a cada uno de los demás
 export const PROTOCOLO = 2; // súbelo si cambia lo que se mandan: dos versiones distintas no se mezclan
-const CADA = 1 / 12, CADA_LENTO = 1; // s entre estados: directo, y por el servidor cuando no hay camino directo
+const CADA = 1 / 12, CADA_LENTO = 1, ESPERA = 18; // s entre estados: directo, y por el servidor cuando no hay camino directo; y lo que se espera una llamada antes de repetirla
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin las que se confunden (I, L, O, 0, 1)
 const LARGO = 6;
 
-// STUN dice a cada aparato su dirección en internet. TURN (opcional) retransmite cuando dos redes no se dejan conectar
-const HIELO = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-if (import.meta.env.VITE_TURN_URL) HIELO.push({ urls: import.meta.env.VITE_TURN_URL.split(','), username: import.meta.env.VITE_TURN_USER, credential: import.meta.env.VITE_TURN_PASS });
+const PACIENCIA = 20; // s sin conectar para decir que no hay voz con esa persona; se sigue intentando
 
 const azar = (n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => LETRAS[v % LETRAS.length]).join('');
 /** Lo que escriben otros se recorta y se limpia antes de usarlo. */
@@ -99,6 +98,7 @@ export class Multijugador {
       if (hay.some(([, d]) => d.p !== PROTOCOLO)) return falla('Tienen versiones distintas del juego: recarguen la página');
       this.sala = sala;
       this.sucia = true;
+      anunciar();
       this._poner('dentro');
       await canal.track(this.yo);
       this._presentes();
@@ -168,7 +168,7 @@ export class Multijugador {
 
   _juego(r, m) {
     if (!r || (m.para !== undefined && m.para !== this.id)) return;
-    if (this.reloj > (r.cuenta?.hasta ?? 0)) r.cuenta = { n: 0, hasta: this.reloj + 5 };
+    if (!r.cuenta || this.reloj > r.cuenta.hasta) r.cuenta = { n: 0, hasta: this.reloj + 5 };
     if (++r.cuenta.n > 30) return; // nadie necesita mandar tanto
     if (m.k === 'ficha') { if (m.d && typeof m.d === 'object') this._ficha(r, leerFicha(m.d)); } else if (EVENTOS.has(m.k)) this.al.juego(r, m.k, m.d);
   }
@@ -201,18 +201,43 @@ export class Multijugador {
   }
 
   _par(r) {
+    if (r.vueltas) r.causa = motivo(r.pc); // la llamada anterior no sirvió: se anota antes de cerrarla
     this.al.seFue(r); // suelta el audio de la conexión anterior, si había
     this._cerrar(r);
-    const pc = r.pc = new RTCPeerConnection({ iceServers: HIELO, bundlePolicy: 'max-bundle' });
-    r.limite = this.reloj + 14;
+    const pc = r.pc = new RTCPeerConnection(RED);
+    vigilar(pc);
+    r.vueltas++;
+    r.limite = this.reloj + ESPERA;
     pc.ontrack = (e) => { if (r.pc === pc) this.al.pista(r, e.track); };
     pc.onconnectionstatechange = () => {
       if (r.pc !== pc) return;
       const e = pc.connectionState;
-      if (e === 'connected') { r.limite = Infinity; r.intentos = 0; } else if (e === 'failed') r.limite = 0; else if (e === 'disconnected') r.limite = this.reloj + 5;
+      if (e === 'connected') { r.limite = Infinity; r.intentos = r.vueltas = 0; r.causa = null; this._camino(r, pc); } else if (e === 'failed') r.limite = 0; else if (e === 'disconnected') r.limite = this.reloj + 5;
       this.al.cambio();
     };
     return pc;
+  }
+
+  /** Ya conectó: ¿directo o por el relevo? */
+  async _camino(r, pc) {
+    const relevo = await porRelevo(pc).catch(() => false);
+    if (r.pc !== pc) return;
+    r.relevo = relevo;
+    console.info(`[red] ${r.nombre}: conectado ${relevo ? 'por el relevo TURN' : 'directo'}`);
+    this.al.cambio();
+  }
+
+  /** Avisa una vez si no hay camino con alguien, y otra cuando aparece. El juego sigue: su posición llega por el servidor. */
+  _vigilar(r) {
+    if (r.directo) {
+      r.espera = this.reloj;
+      if (r.sinVoz) { r.sinVoz = false; this.al.aviso(`Ya hay voz con ${r.nombre}`, 'bien'); this.al.cambio(); }
+    } else if (!r.sinVoz && !r.ausente && this.estado === 'dentro' && this.reloj - (r.espera ??= this.reloj) > PACIENCIA) {
+      r.sinVoz = true;
+      console.warn(`[red] ${r.nombre}: sin conexión de voz. ${r.causa ?? motivo(r.pc)}`);
+      this.al.aviso(`Sin voz con ${r.nombre} por ahora. El juego sigue`, 'alerta');
+      this.al.cambio();
+    }
   }
 
   _canal(r, dc) {
@@ -230,44 +255,48 @@ export class Multijugador {
   }
 
   /** La descripción sale una sola vez, con los caminos ya encontrados: un mensaje por persona en vez de una docena. */
-  async _describir(pc, d) {
-    const busca = HIELO.length > 1 ? 'relay' : 'srflx'; // con la dirección de internet (o la del relevo) ya alcanza; el resto puede tardar mucho
+  async _describir(r, pc, d) {
+    const busca = HAY_TURN ? 'relay' : 'srflx'; // con la dirección de internet (o la del relevo) ya alcanza; el resto puede tardar mucho
     const caminos = new Promise((r) => {
       pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') r(); });
       pc.addEventListener('icecandidate', (e) => { if (e.candidate?.candidate.includes(`typ ${busca}`)) setTimeout(r, 200); });
     });
     await pc.setLocalDescription(d);
-    await Promise.race([caminos, pausa(HIELO.length > 1 ? 2500 : 1600)]);
+    // si la primera vuelta no alcanzó, la siguiente espera más: en redes cerradas el relevo entra tarde, por TCP o TLS
+    await Promise.race([caminos, pausa(r.vueltas > 1 ? 5000 : HAY_TURN ? 3000 : 1600)]);
     return pc.localDescription?.sdp;
   }
 
   _mandar(r, tipo, n, sdp) { if (sdp) this.canal?.send({ type: 'broadcast', event: 'senal', payload: { de: this.id, para: r.id, tipo, n, sdp } }); }
 
   async _ofrecer(r) {
-    const pc = this._par(r), n = r.n = azar(6);
+    const n = r.n = azar(6);
+    let pc = null;
     try {
+      pc = this._par(r);
       this._canal(r, pc.createDataChannel('estado', { ordered: false, maxRetransmits: 0 })); // si una posición se pierde, ya viene otra
       r.tx = pc.addTransceiver('audio', { direction: 'sendrecv' }); // el puesto de la voz queda listo aunque todavía no haya micrófono
-      const sdp = await this._describir(pc, await pc.createOffer());
+      const sdp = await this._describir(r, pc, await pc.createOffer());
       if (r.pc !== pc) return;
       this.al.par(r);
       this._mandar(r, 'oferta', n, sdp);
-    } catch (e) { if (r.pc === pc) console.info('[sala] No se pudo llamar', e?.message); }
+    } catch (e) { if (!pc || r.pc === pc) console.info('[sala] No se pudo llamar', e?.message); }
   }
 
   async _contestar(r, { n, sdp }) {
-    const pc = this._par(r);
+    let pc = null;
     try {
+      pc = this._par(r);
       pc.ondatachannel = (e) => { if (r.pc === pc) this._canal(r, e.channel); };
       await pc.setRemoteDescription({ type: 'offer', sdp });
       if (r.pc !== pc) return;
       const tx = pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio');
       if (tx) { tx.direction = 'sendrecv'; r.tx = tx; }
-      const mio = await this._describir(pc, await pc.createAnswer());
+      const mio = await this._describir(r, pc, await pc.createAnswer());
       if (r.pc !== pc) return;
       this.al.par(r);
       this._mandar(r, 'respuesta', n, mio);
-    } catch (e) { if (r.pc === pc) console.info('[sala] No se pudo contestar', e?.message); }
+    } catch (e) { if (!pc || r.pc === pc) console.info('[sala] No se pudo contestar', e?.message); }
   }
 
   _senal(m) {
@@ -304,8 +333,9 @@ export class Multijugador {
       if (this.reloj > r.limite && this.id < r.id && this.estado === 'dentro' && !r.ausente) { // no conectó o se cayó: se llama de nuevo, cada vez con más calma
         r.intentos++;
         this._ofrecer(r);
-        r.limite = this.reloj + Math.min(90, 14 * 2 ** (r.intentos - 1));
+        r.limite = this.reloj + Math.min(90, ESPERA * 2 ** (r.intentos - 1));
       }
+      this._vigilar(r);
       r.actualizar(dt, jugador.pos, this.ver);
     }
     const a = this.anfitrion;

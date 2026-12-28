@@ -119,7 +119,16 @@ las posiciones y la voz van directo entre los aparatos por WebRTC.
 1. Copia `.env.example` como `.env` y pon la dirección y la clave pública (*anon* o *publishable*) del proyecto de Supabase.
 2. En Vercel, agrega las mismas dos variables y vuelve a publicar.
 
-Sin esas variables el juego funciona igual que siempre y no muestra nada de esto. El micrófono exige `https` (o `localhost`).
+### Voz entre casas y datos móviles (TURN)
+
+Entre casas suele bastar con los STUN públicos, que ya vienen puestos. Si una red no acepta conexiones directas hace falta un servidor TURN:
+
+1. Crea uno en un servicio de TURN y pon `VITE_TURN_URL`, `VITE_TURN_USERNAME` y `VITE_TURN_CREDENTIAL` en `.env` y en Vercel. Luego vuelve a publicar: se leen al compilar.
+2. Para probarlo, abre el juego con `?relevo` en la dirección: todo pasa por el TURN, aunque los aparatos estén en la misma casa. En la lista de la sala debe decir «por relevo».
+
+Esos datos quedan a la vista dentro de la página, así que el servicio debe tener la cuota limitada. Si a los 20 s no hay conexión con alguien, el juego lo avisa, sigue intentando y muestra su posición por el servidor; la causa sale en la consola con `[red]`.
+
+Sin las variables de Supabase el juego funciona igual que siempre y no muestra nada de esto. El micrófono exige `https` (o `localhost`).
 
 La lista de salas activas sale en **Jugar con amigos**. Quien crea la sala decide con «En la lista» si la ve cualquiera que abra el juego o si solo se entra con el código.
 
