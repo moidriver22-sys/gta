@@ -1,4 +1,7 @@
 import { Remoto } from './remotos.js';
+import { leerCartel } from './cartel.js';
+import { GOLPES, ENTREGAS } from './robrun.js';
+import { clamp } from './utils.js';
 
 /**
  * Jugar en la misma sala. Supabase Realtime solo presenta a los jugadores (quién está y cómo conectarse);
@@ -9,7 +12,7 @@ const URL_RED = import.meta.env.VITE_SUPABASE_URL ?? '', CLAVE_RED = import.meta
 export const HAY_RED = !!(URL_RED && CLAVE_RED && window.RTCPeerConnection);
 
 export const MAXIMO = 6; // personas por sala: cada teléfono manda su voz a cada uno de los demás
-const PROTOCOLO = 1; // súbelo si cambia lo que se mandan: dos versiones distintas no se mezclan
+export const PROTOCOLO = 2; // súbelo si cambia lo que se mandan: dos versiones distintas no se mezclan
 const CADA = 1 / 12, CADA_LENTO = 1; // s entre estados: directo, y por el servidor cuando no hay camino directo
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin las que se confunden (I, L, O, 0, 1)
 const LARGO = 6;
@@ -23,10 +26,26 @@ const azar = (n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) =
 export const limpio = (s, max = 14) => String(s ?? '').replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max);
 export const codigoValido = (s) => { const c = String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length === LARGO && [...c].every((l) => LETRAS.includes(l)) ? c : null; };
 
+/** Una conexión nueva con el servidor que presenta a los jugadores. */
+export async function clienteRed() {
+  const { RealtimeClient } = await import('@supabase/realtime-js');
+  return new RealtimeClient(`${URL_RED.replace(/^http/, 'ws')}/realtime/v1`, { params: { apikey: CLAVE_RED } });
+}
+
+// La ficha es lo que cambia poco: personaje, cártel, guardia, golpe en curso. Va cuando cambia y se repite cada tanto,
+// así el que llega tarde se entera, y lo de quien se cayó se vence solo
+const REPITE = 5, VENCE = 16; // s
+const EVENTOS = new Set(['cobro', 'invita', 'arresto', 'preso', 'intercepta']);
+/** Revisa la ficha que manda otro: nada de lo que llega se usa tal cual. */
+function leerFicha(d) {
+  const h = Array.isArray(d.h) && GOLPES[d.h[0]] && (d.h[1] === 1 || d.h[1] === 2) && ENTREGAS[d.h[2]] ? [d.h[0], d.h[1], d.h[2]] : null;
+  return { genero: d.g === 'm' ? 'm' : 'h', poli: d.r === 1, cartel: leerCartel(d.c), golpe: d.r === 1 ? null : h, sirena: d.s === 1 && d.r === 1, preso: d.p === 1, estrellas: clamp(d.e | 0, 0, 5) };
+}
+
 const pausa = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 export class Multijugador {
-  /** al: { cambio(), aviso(texto, tipo), par(remoto), pista(remoto, track), seFue(remoto) } */
+  /** al: { cambio(), aviso(texto, tipo), par(remoto), pista(remoto, track), seFue(remoto), ficha(): la mía, cambioFicha(remoto, antes), juego(remoto, qué, dato) } */
   constructor(escena, al) {
     this.escena = escena;
     this.al = al;
@@ -35,11 +54,14 @@ export class Multijugador {
     this.sala = null;
     this.estado = 'fuera'; // fuera | entrando | dentro | cortado
     this.pendientes = new Map(); // ofertas que llegaron antes que la presencia de quien las manda
-    this.reloj = this.pend = this.pendLento = 0;
+    this.reloj = this.pend = this.pendLento = this.pendFicha = this.pendRepite = 0;
+    this.sucia = true; // mi ficha cambió y no se ha mandado
     this.ver = 95; // m a los que se dibujan (lo pone calidad.js)
     this.listo = null;
   }
 
+  /** Con quiénes comparto el canal de voz de Banda. */
+  get grupo() { return this.al.grupo(); }
   get dentro() { return this.estado === 'dentro' || this.estado === 'cortado'; }
 
   /** Entra a una sala (o la crea, sin código). Devuelve null si salió bien, o el motivo en palabras. */
@@ -51,14 +73,15 @@ export class Multijugador {
     this._poner('entrando');
     const falla = (t) => { if (this.turno === turno) this.salir(); return t; };
     try {
-      const { RealtimeClient } = await import('@supabase/realtime-js');
-      if (this.turno !== turno) return null;
-      const red = this.red = new RealtimeClient(`${URL_RED.replace(/^http/, 'ws')}/realtime/v1`, { params: { apikey: CLAVE_RED } });
+      const red = await clienteRed();
+      if (this.turno !== turno) { red.disconnect(); return null; }
+      this.red = red;
       const canal = this.canal = red.channel(`santacruz-${sala}`, { config: { broadcast: { self: false }, presence: { key: this.id } } });
       let conocida;
       const primera = new Promise((r) => { conocida = r; });
       canal.on('presence', { event: 'sync' }, () => { conocida(); if (this.sala && this.canal === canal) this._presentes(); });
       canal.on('broadcast', { event: 'senal' }, ({ payload }) => this._senal(payload));
+      canal.on('broadcast', { event: 'juego' }, ({ payload: m }) => this._juego(this.remotos.get(m?.de), m));
       canal.on('broadcast', { event: 'estado' }, ({ payload }) => { const r = this.remotos.get(payload?.de); if (r && !r.directo) r.recibir(payload.e, this.reloj); });
       // La primera conexión puede tardar varios segundos (servidor dormido, datos móviles)
       const conecta = new Promise((r) => {
@@ -75,6 +98,7 @@ export class Multijugador {
       if (hay.length >= MAXIMO) return falla(`Esa sala está llena (${MAXIMO} personas)`);
       if (hay.some(([, d]) => d.p !== PROTOCOLO)) return falla('Tienen versiones distintas del juego: recarguen la página');
       this.sala = sala;
+      this.sucia = true;
       this._poner('dentro');
       await canal.track(this.yo);
       this._presentes();
@@ -116,6 +140,7 @@ export class Multijugador {
       r.ultimo = this.reloj;
       this.remotos.set(id, r);
       this.lista.push(r);
+      this.sucia = true; // que se entere de lo mío
       this.al.aviso(`${r.nombre} llegó al barrio`, 'bien');
       if (this.id < id) this._ofrecer(r); // de cada pareja, siempre llama el mismo
       else { const o = this.pendientes.get(id); this.pendientes.delete(id); if (o) this._contestar(r, o); }
@@ -133,6 +158,39 @@ export class Multijugador {
 
   /** El primero que llegó pone la hora del barrio. */
   get anfitrion() { return this.lista.reduce((m, r) => (r.desde < (m?.desde ?? this.yo.desde) ? r : m), null); }
+
+  // ───────── Lo que pasa en el juego ─────────
+  /** Cambió algo de mi ficha: sale en el próximo momento libre. */
+  tocar() { this.sucia = true; }
+
+  /** Un suceso: 'cobro', 'invita', 'arresto', 'preso', 'intercepta'. Va por el servidor, que no pierde mensajes. */
+  mandar(k, d = null, para = undefined) { if (this.estado === 'dentro') this.canal.send({ type: 'broadcast', event: 'juego', payload: { de: this.id, para, k, d } }); }
+
+  _juego(r, m) {
+    if (!r || (m.para !== undefined && m.para !== this.id)) return;
+    if (this.reloj > (r.cuenta?.hasta ?? 0)) r.cuenta = { n: 0, hasta: this.reloj + 5 };
+    if (++r.cuenta.n > 30) return; // nadie necesita mandar tanto
+    if (m.k === 'ficha') { if (m.d && typeof m.d === 'object') this._ficha(r, leerFicha(m.d)); } else if (EVENTOS.has(m.k)) this.al.juego(r, m.k, m.d);
+  }
+
+  _ficha(r, f) {
+    const antes = { poli: r.poli, golpe: r.golpe, cartel: r.cartel, preso: r.preso };
+    r.fichar(f, this.reloj);
+    this.al.cambioFicha(r, antes);
+  }
+
+  _mandarFicha(dt) {
+    this.pendFicha += dt;
+    this.pendRepite += dt;
+    const ya = this.sucia && this.pendFicha > 0.4;
+    if (this.estado !== 'dentro' || !this.lista.length || (!ya && this.pendRepite < REPITE)) return;
+    this.sucia = false;
+    this.pendFicha = this.pendRepite = 0;
+    const m = { de: this.id, k: 'ficha', d: this.al.ficha() };
+    if (ya || this.lista.some((r) => !r.directo)) { this.canal.send({ type: 'broadcast', event: 'juego', payload: m }); return; }
+    const s = JSON.stringify(m); // la repetición va directa y no gasta mensajes
+    for (const r of this.lista) try { r.dc.send(s); } catch { /* se está cerrando */ }
+  }
 
   // ───────── Conexión directa ─────────
   _cerrar(r) {
@@ -162,7 +220,13 @@ export class Multijugador {
     dc.binaryType = 'arraybuffer';
     dc.onopen = () => this.al.cambio();
     dc.onclose = () => { if (r.dc === dc) { r.limite = Math.min(r.limite, this.reloj + 2); if (r.ausente) r.ultimo = -99; } };
-    dc.onmessage = ({ data }) => { if (data instanceof ArrayBuffer && data.byteLength === Remoto.BYTES) r.recibir(new Float32Array(data), this.reloj); };
+    dc.onmessage = ({ data }) => {
+      if (data instanceof ArrayBuffer) { if (data.byteLength === Remoto.BYTES) r.recibir(new Float32Array(data), this.reloj); return; }
+      if (typeof data !== 'string' || data.length > 900) return;
+      let m = null;
+      try { m = JSON.parse(data); } catch { return; }
+      if (m?.k === 'ficha') this._juego(r, m); // por aquí solo se repite la ficha; los sucesos van por el servidor
+    };
   }
 
   /** La descripción sale una sola vez, con los caminos ya encontrados: un mensaje por persona en vez de una docena. */
@@ -232,8 +296,10 @@ export class Multijugador {
       }
       if (sinCamino && this.estado === 'dentro' && this.pendLento >= CADA_LENTO) { this.pendLento = 0; this.canal.send({ type: 'broadcast', event: 'estado', payload: { de: this.id, e: Array.from(e, (v) => Math.round(v * 100) / 100) } }); }
     }
+    this._mandarFicha(dt);
     for (const r of this.lista) {
       r.nacio ??= this.reloj;
+      if (r.fichada && this.reloj - r.fichada > VENCE && (r.golpe || r.poli || r.preso)) this._ficha(r, { genero: r.genero, poli: false, cartel: r.cartel, golpe: null, sirena: false, preso: false, estrellas: 0 }); // se quedó callado: el golpe no puede quedar colgado
       if (r.ausente && this.reloj - r.ultimo > 6) { this.al.aviso(`${r.nombre} se fue`); this._quitar(r); this.al.cambio(); continue; }
       if (this.reloj > r.limite && this.id < r.id && this.estado === 'dentro' && !r.ausente) { // no conectó o se cayó: se llama de nuevo, cada vez con más calma
         r.intentos++;

@@ -7,7 +7,7 @@ const GIRO = [2.5, 1.7]; // cuánto mueve la cámara cada px del dedo, comparado
 /** Botones: [código, texto, clase, si además gira la cámara al arrastrar]. */
 const BOTONES = [
   ['KeyW', 'Acelerar', 'gas grande'], ['KeyS', 'Freno', 'freno'], ['Space', 'Derrape', 'derrape'], ['ShiftLeft', 'Caballito', 'caballito'],
-  ['KeyH', 'Corneta', 'corneta'], ['KeyR', 'Provocar', 'provocar'], ['KeyF', 'Bajar', 'subir'],
+  ['KeyH', 'Corneta', 'corneta'], ['KeyR', 'Provocar', 'provocar'], ['KeyL', 'Sirena', 'sirena'], ['KeyF', 'Bajar', 'subir'],
   ['Clic', 'Disparar', 'fuego grande', true], ['KeyE', 'Acción', 'usar'], ['Space', 'Saltar', 'saltar'], ['Mira', 'Apuntar', 'mirar'], ['KeyR', 'Recargar', 'recargar'],
 ];
 
@@ -123,7 +123,7 @@ export class Tactil {
   _on(k, si) { const m = `on${k}`; if (this.memo[m] !== si) { this.memo[m] = si; this.b[k].classList.toggle('on', si); } }
 
   /** Solo se ven los botones que sirven en ese momento. */
-  actualizar({ vehiculo, conBalon, enMano, hayOpcion, hayVehiculo, jugandoCartas }) {
+  actualizar({ vehiculo, conBalon, enMano, hayOpcion, hayVehiculo, jugandoCartas, sirena, sirenaOn }) {
     if (!this.activo) return;
     const m = !!vehiculo;
     if (this.memo.iba !== m) { // al subirse o bajarse, lo que estaba apretado deja de contar
@@ -131,7 +131,10 @@ export class Tactil {
       for (const d of this.dedos.values()) if (d.boton) this._codigo(d.boton.dataset.codigo, false);
     }
     const pie = !m && !jugandoCartas, moto = m && vehiculo.esMoto;
-    for (const k of ['gas', 'freno', 'derrape', 'corneta', 'provocar']) this._ver(k, m);
+    for (const k of ['gas', 'freno', 'derrape', 'corneta']) this._ver(k, m);
+    this._ver('provocar', m && !sirena);
+    this._ver('sirena', m && sirena);
+    this._on('sirena', sirenaOn);
     this._ver('caballito', moto && !!vehiculo.esp.caballito);
     this._ver('subir', m || (pie && hayVehiculo));
     if (this.memo.deSubir !== m) { this.memo.deSubir = m; this.b.subir.textContent = m ? 'Bajar' : 'Subir'; }

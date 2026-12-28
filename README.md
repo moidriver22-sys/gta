@@ -35,7 +35,16 @@ npm run dev
 | `src/ciclo.js` | Reloj del juego, cielo, alumbrado y faros según la hora |
 | `src/armas.js` | La Glock: sacar, apuntar, disparar, recargar y atracar |
 | `src/contactos.js` | El Catire, La Morocha y El Químico: qué vende cada uno |
-| `src/encargos.js` | Rob & Run: encargos, botín, escape y zonas seguras (`ZONAS`) |
+| `src/robrun.js` | Rob & Run: `GOLPES` (sitio, riesgo, paga), alarma, botín, huida y `ENTREGAS` |
+| `src/movidas.js` | Panel Movidas: golpes, cártel y policía |
+| `src/cartel.js` | Cárteles dentro de una sala: fundar, invitar, unirse y repartir |
+| `src/turno.js` | Guardia de PoliCarabobo: tiempo, faltas, sirena, casos, cerrar el paso y arrestar |
+| `src/carcel.js` | La Zulia: motivo, fianza y tiempo de encierro |
+| `src/lugares.js`, `src/puerto.js` | Nombres de las zonas; Banco de Venezuela, Catania, La Zulia, Muelle Pesquero y letreros |
+| `src/camionetas.js` | Pick-up, buseta y camión de reparto |
+| `src/multiplayer.js`, `src/remotos.js` | Sala, red y los demás jugadores |
+| `src/vestibulo.js`, `src/sala.js` | Lista de salas activas y panel de la sala |
+| `src/voice.js` | Chat de voz |
 | `src/consumo.js` | Bolsillo (plata, mangos, birras, chispas) y efectos de consumir |
 | `src/mangos.js` | Matas de mango |
 | `src/cancha.js`, `src/caida.js` | Básquet, fútbol y la mesa de caída (reglas en `Partida`) |
@@ -48,13 +57,14 @@ npm run dev
 
 | A pie | | Manejando | | Siempre | |
 | --- | --- | --- | --- | --- | --- |
-| WASD / Shift | caminar / correr | WASD | manejar | G | aceptar o dejar un encargo |
+| WASD / Shift | caminar / correr | WASD | manejar | K / G | Movidas (golpes, cártel, policía) / un golpe al azar o dejarlo |
 | Espacio / C | saltar / agacharse | Espacio | freno de mano | T | adelantar la hora |
 | E (o clic) | acción | Shift | caballito (KLR / DR) | Z | soltar el ratón para tocar los botones |
 | Q | sacar o guardar la Glock | H / R | corneta / provocar | M | silenciar |
 | Clic / clic derecho / R | disparar / apuntar / recargar | F | bajarse | Tab | ocultar ayuda |
 | 1 / 2 / 3 | mango / birra / chispa | | | Esc | pausa |
 | V / F | celebrar / subir a un vehículo | | | B | guía al puesto de comida más cercano |
+| | | L | sirena (de guardia, en patrulla) | J | cártel, o aceptar la invitación |
 | | | | | X | guía al próximo trato discreto |
 
 Espacio (o correr de frente) pasa por encima de muros bajos. Agachado te ven menos y te tapan hasta los muros bajos. Si te agarran, Espacio repetido te suelta mientras tengas aire.
@@ -106,6 +116,10 @@ las posiciones y la voz van directo entre los aparatos por WebRTC.
 2. En Vercel, agrega las mismas dos variables y vuelve a publicar.
 
 Sin esas variables el juego funciona igual que siempre y no muestra nada de esto. El micrófono exige `https` (o `localhost`).
+
+La lista de salas activas sale en **Jugar con amigos**. Quien crea la sala decide con «En la lista» si la ve cualquiera que abra el juego o si solo se entra con el código.
+
+Los golpes, el cártel, la guardia y la cárcel viajan en una ficha que cada quien repite cada 5 s y que caduca a los 16 s: si alguien se desconecta, su golpe se borra solo. Hay guardia para la mitad de la sala como máximo. No hay servidor que arbitre: cada aparato revisa lo que recibe, pero alguien con el código modificado podría hacer trampa.
 
 Teclas: `Y` hablar, `U` proximidad o banda, `O` mantener o abierto.
 

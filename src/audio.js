@@ -415,6 +415,15 @@ export class Audio {
     for (const [i, l] of [[0, 0.14], [0.2, 0.42]]) { this._tono(d, t + i, l, 0.35, 'square', 2350, 2280, 0.01); this._tono(d, t + i, l, 0.3, 'sine', 2420, 2360, 0.01); }
   }
 
+  /** La alarma de un golpe: dos tonos que se repiten mientras suene, desde el sitio. */
+  _alarma(dt, pos) {
+    if ((this.pendAlarma = (this.pendAlarma ?? 0) - dt) > 0) return;
+    this.pendAlarma = 0.5;
+    const t = this.ctx.currentTime, d = this._en(pos, 0.5);
+    this._tono(d, t, 0.22, 0.5, 'square', 1250, 1250, 0.01);
+    this._tono(d, t + 0.25, 0.22, 0.5, 'square', 930, 930, 0.01);
+  }
+
   corneta(pos, moto) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, d = this._en(pos);
@@ -430,7 +439,7 @@ export class Audio {
   puerta() { if (this.ctx) this._golpeRuido(this.maestro, this.ctx.currentTime, 0.09, 0.4, 'lowpass', 700); }
 
   // ───────── Por cuadro ─────────
-  actualizar(dt, { jugador, camYaw, vehiculos, patrullas, ambiente }) {
+  actualizar(dt, { jugador, camYaw, vehiculos, patrullas, ambiente, alarma }) {
     this.reloj += dt;
     const c = this.ctx;
     if (!c || c.state !== 'running' || this.pausado) return;
@@ -445,6 +454,7 @@ export class Audio {
     } else { L.setPosition(J.x, 1.6, J.z); L.setOrientation(fx, 0, fz, 0, 1, 0); }
     const ir = (p, v, k = 0.06) => this._ir(p, v, k);
 
+    if (alarma) this._alarma(dt, alarma);
     const v = jugador.vehiculo;
     this.motor.seguir(v);
     ir(this.caucho.vol.gain, !v ? 0 : Math.max(v.derrapando * 0.3, v.ctrl.mano && (v.rapidez > 5 || v.ctrl.gas > 0) ? 0.16 : 0));

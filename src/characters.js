@@ -74,17 +74,18 @@ const GESTOS = {
 
 /** Persona articulada (1,75 m, mira hacia +Z, origen en los pies). */
 export class Personaje {
-  constructor({ piel = 0xa86f49, camisa = 0xf0e6d0, pantalon = 0x2f3b52, gorra = null, casco = null, shorts = false, chaleco = null, pelo = 0x1d1613, falda = false, lentes = false, cadena = false, franja = null, zapatos = 0xe9e4da, largo = false } = {}) {
+  constructor({ piel = 0xa86f49, camisa = 0xf0e6d0, pantalon = 0x2f3b52, gorra = null, casco = null, shorts = false, chaleco = null, pelo = 0x1d1613, falda = false, lentes = false, cadena = false, franja = null, zapatos = 0xe9e4da, largo = false, mujer = false } = {}) {
     this.grupo = soloVisible(new THREE.Group());
     this.cuerpo = new THREE.Group();
     this.grupo.add(this.cuerpo);
     this.fase = Math.random() * 6;
-    const sombraPiel = claro(piel, 0.82);
+    const sombraPiel = claro(piel, 0.82), B = mujer ? 0.84 : 1, fino = (l) => (mujer ? l.map(([y, w, d, z]) => [y, w * B, d * B, z]) : l); // brazos más delgados
 
     this.torso = pieza((m) => {
-      bulto(m, [[-0.07, 0.15, 0.105], [0.0, 0.17, 0.115], [0.06, 0.165, 0.11]], falda ? camisa : pantalon);
-      bulto(m, [[0.02, 0.172, 0.118], [0.14, 0.168, 0.112], [0.3, 0.198, 0.128, 0.008], [0.43, 0.224, 0.134, 0.006], [0.51, 0.222, 0.115], [0.55, 0.15, 0.085], [0.572, 0.08, 0.07]], camisa, 0, 12);
-      if (franja) bulto(m, [[0.27, 0.196, 0.13, 0.008], [0.36, 0.214, 0.136, 0.008]], franja, 0, 12);
+      bulto(m, mujer ? [[-0.07, 0.162, 0.118], [0.0, 0.182, 0.126], [0.06, 0.168, 0.112]] : [[-0.07, 0.15, 0.105], [0.0, 0.17, 0.115], [0.06, 0.165, 0.11]], falda ? camisa : pantalon);
+      bulto(m, mujer ? [[0.03, 0.172, 0.116], [0.15, 0.138, 0.098], [0.31, 0.17, 0.142, 0.018], [0.42, 0.184, 0.124, 0.006], [0.505, 0.182, 0.1], [0.55, 0.13, 0.08], [0.572, 0.075, 0.066]]
+        : [[0.02, 0.172, 0.118], [0.14, 0.168, 0.112], [0.3, 0.198, 0.128, 0.008], [0.43, 0.224, 0.134, 0.006], [0.51, 0.222, 0.115], [0.55, 0.15, 0.085], [0.572, 0.08, 0.07]], camisa, 0, 12);
+      if (franja) bulto(m, mujer ? [[0.27, 0.166, 0.138, 0.016], [0.36, 0.182, 0.138, 0.014]] : [[0.27, 0.196, 0.13, 0.008], [0.36, 0.214, 0.136, 0.008]], franja, 0, 12);
       if (!falda) bulto(m, [[0.012, 0.177, 0.123], [0.045, 0.176, 0.122]], 0x1c1714);
       m.caja(0.045, 0.035, 0.012, 0, 0.028, 0.125, 0xc9b26a); // hebilla
       bulto(m, [[0.53, 0.062, 0.06], [0.66, 0.055, 0.055, 0.004]], piel, 0, 8, 1);
@@ -118,10 +119,15 @@ export class Personaje {
         bulto(m, [[0.158, 0.127, 0.137, -0.004], [0.182, 0.129, 0.139, -0.004]], claro(gorra, 0.85), 0, 14, 1);
         bulto(m, [[0.178, 0.098, 0.075, 0.155], [0.192, 0.1, 0.078, 0.15]], claro(gorra, 0.85), 0, 12, 0.75);
         m.geo(new THREE.SphereGeometry(0.013, 6, 4), claro(gorra, 0.8), 0, 0.318, -0.004);
+        if (mujer) bulto(m, [[-0.2, 0.02, 0.018, -0.15], [-0.06, 0.05, 0.04, -0.165], [0.1, 0.05, 0.045, -0.15], [0.17, 0.03, 0.03, -0.125]], pelo, 0, 8, 1); // cola que sale por detrás de la gorra
       } else {
         m.geo(new THREE.SphereGeometry(0.133, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), pelo, 0, 0.18, -0.006, -0.26, 0, 0, 1, 1, 1.09);
         bulto(m, [[largo ? -0.12 : 0.07, 0.09, 0.05, -0.085], [0.2, 0.118, 0.07, -0.062]], pelo, 0, 10, 1);
-        if (largo) m.geo(new THREE.SphereGeometry(0.05, 8, 6), pelo, 0, 0.22, -0.15);
+        if (mujer) { // melena suelta: cae a los hombros por los lados
+          bulto(m, [[-0.17, 0.1, 0.03, -0.12], [-0.02, 0.128, 0.05, -0.1], [0.14, 0.13, 0.075, -0.066]], pelo, 0, 10, 1);
+          for (const s of [-1, 1]) bulto(m, [[-0.07, 0.018, 0.035, -0.03], [0.06, 0.024, 0.055, -0.02], [0.2, 0.022, 0.06, -0.01]], pelo, s * 0.116, 7, 1);
+        } else if (largo) m.geo(new THREE.SphereGeometry(0.05, 8, 6), pelo, 0, 0.22, -0.15);
+        if (mujer) for (const s of [-1, 1]) m.geo(new THREE.TorusGeometry(0.018, 0.004, 4, 8), 0xe8c14a, s * 0.128, 0.09, 0.02, 0, Math.PI / 2);
       }
       if (chaleco && gorra) m.caja(0.05, 0.05, 0.02, 0, 0.25, 0.125, 0xe0ad2c);
     }, this.torso, 0, 0.635, 0);
@@ -132,12 +138,12 @@ export class Personaje {
     this.pantorrillas = [];
     for (const s of [1, -1]) { // +X es la izquierda del personaje
       const b = pieza((m) => {
-        m.geo(new THREE.SphereGeometry(0.074, 10, 8), camisa, 0, -0.012, 0, 0, 0, 0, 1, 1.05, 1.08);
-        bulto(m, [[-0.2, 0.062, 0.067], [-0.1, 0.066, 0.072], [-0.02, 0.071, 0.078]], camisa, 0, 10, 1);
-        bulto(m, [[-0.29, 0.04, 0.043], [-0.17, 0.049, 0.053]], chaleco ? camisa : piel, 0, 8, 1);
-      }, this.torso, s * 0.24, 0.485, 0, false);
+        m.geo(new THREE.SphereGeometry(0.074 * B, 10, 8), camisa, 0, -0.012, 0, 0, 0, 0, 1, 1.05, 1.08);
+        bulto(m, fino([[mujer ? -0.12 : -0.2, 0.062, 0.067], [-0.1, 0.066, 0.072], [-0.02, 0.071, 0.078]]), camisa, 0, 10, 1);
+        bulto(m, fino([[-0.29, 0.04, 0.043], [mujer ? -0.11 : -0.17, 0.049, 0.053]]), chaleco ? camisa : piel, 0, 8, 1);
+      }, this.torso, s * (mujer ? 0.2 : 0.24), 0.485, 0, false);
       this.antebrazos.push(pieza((m) => {
-        bulto(m, [[-0.25, 0.03, 0.033], [-0.1, 0.041, 0.044], [0.015, 0.041, 0.044]], chaleco ? camisa : piel, 0, 8, 1);
+        bulto(m, fino([[-0.25, 0.03, 0.033], [-0.1, 0.041, 0.044], [0.015, 0.041, 0.044]]), chaleco ? camisa : piel, 0, 8, 1);
         bulto(m, [[-0.35, 0.02, 0.036, 0.006], [-0.3, 0.028, 0.046, 0.004], [-0.245, 0.026, 0.034]], piel, 0, 8, 0.8);
         m.caja(0.022, 0.06, 0.024, -s * 0.026, -0.285, 0.036, piel, { rx: 0.35 }); // pulgar
         if (s > 0 && !chaleco) m.geo(new THREE.TorusGeometry(0.034, 0.009, 4, 10), 0x24282d, 0, -0.232, 0, Math.PI / 2).caja(0.012, 0.028, 0.03, 0.035, -0.232, 0, 0xc8ccd0);
@@ -280,15 +286,33 @@ export class Personaje {
   }
 }
 
-/** Oficial de PoliCarabobo: uniforme azul marino, chaleco negro y gorra (o casco si va en moto). */
-export function oficial(r, enMoto = false) {
-  const pj = new Personaje({
-    piel: r.de(PIELES), camisa: 0x1a2747, pantalon: 0x141d36, chaleco: 0x15161a, ...(enMoto ? { casco: 0xf1efe8 } : { gorra: 0x141d36 }),
-  });
+const UNIFORME = { camisa: 0x1a2747, pantalon: 0x141d36, chaleco: 0x15161a, gorra: 0x141d36 };
+
+/** Quien juega: 'h' o 'm', de civil o de uniforme. `s` (una semilla) le cambia la ropa a los demás jugadores para que no salgan todos iguales. */
+export function persona(genero, poli = false, s = null) {
+  const m = genero === 'm', n = s ?? 0, de = (l, q) => l[(n >> q) % l.length], piel = s === null ? (m ? 0xb9805a : 0xa86f49) : de(PIELES, 0);
+  const pj = poli ? new Personaje({ ...UNIFORME, piel, mujer: m, pelo: 0x2c1c14 })
+    : m ? new Personaje({ mujer: true, piel, camisa: s === null ? 0xe0486f : de([0xe0486f, 0x2f7f8a, 0xe8752e, 0x7a4fb0], 3), pantalon: de([0x35507c, 0x23262b, 0x4a4238], 5), pelo: de([0x2c1c14, 0x1d1613, 0x5a3620], 7), cadena: true, zapatos: 0xf4f3ee })
+      : s === null ? new Personaje({ piel, camisa: 0xf2e9d3, pantalon: 0x2f3b52, gorra: 0xb8261d, cadena: true, franja: 0xb8261d, zapatos: 0xf4f3ee })
+        : new Personaje({ piel, camisa: 0xf0e6d0, pantalon: de([0x2f3b52, 0x4a4238, 0x23262b], 3), gorra: de([0x222222, 0x2f7f8a, 0xe0ad3c], 5), cadena: !!(n & 64), franja: de([0x2f7f8a, 0x3b4f8a, 0x6f9a4c, 0xe8752e], 7), zapatos: 0xf4f3ee });
+  if (poli) insignia(pj);
+  ponerArmas(pj);
+  pj.trago = ponerTrago(pj);
+  pj.trago.visible = false;
+  return pj;
+}
+
+function insignia(pj) {
   const espalda = letrero('POLICARABOBO', 0.36, 0.07, { fondo: null, tinta: '#ffd76a' });
   espalda.position.set(0, 0.36, -0.156);
   espalda.rotation.y = Math.PI;
   pj.torso.add(espalda);
+}
+
+/** Oficial de PoliCarabobo: uniforme azul marino, chaleco negro y gorra (o casco si va en moto). */
+export function oficial(r, enMoto = false) {
+  const pj = new Personaje({ ...UNIFORME, piel: r.de(PIELES), ...(enMoto && { casco: 0xf1efe8, gorra: null }) });
+  insignia(pj);
   ponerArmas(pj);
   return pj;
 }

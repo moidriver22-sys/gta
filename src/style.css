@@ -21,6 +21,7 @@ body { font: 500 15px/1.35 Bahnschrift, "DIN Alternate", "Roboto Condensed", "Ar
 .ayuda h2:first-child { margin-top: 0; }
 .ayuda dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; }
 .ayuda dd { margin: 0; }
+@media (max-height: 719px) { .ayuda { display: flex; gap: 12px; font-size: 11px; padding: 8px 10px; } .ayuda div + div h2 { margin-top: 0; } } /* ventana baja: en columnas, para no meterse bajo el mapa */
 kbd { font: inherit; font-size: 12px; display: inline-block; min-width: 22px; padding: 0 6px; text-align: center; background: var(--crema); color: var(--tinta); border-radius: 4px; }
 
 .calor { position: absolute; top: 20px; right: 20px; text-align: right; }
@@ -206,7 +207,7 @@ button { touch-action: none; }
 .racimo .abrir { grid-area: 3 / 1; border-radius: 14px; }
 .racimo .freno, .racimo .usar:not(.grande) { grid-area: 3 / 2; }
 .racimo .saltar, .racimo .derrape { grid-area: 2 / 2; }
-.racimo .mirar, .racimo .provocar { grid-area: 2 / 1; }
+.racimo .mirar, .racimo .provocar, .racimo .sirena { grid-area: 2 / 1; }
 .racimo .recargar, .racimo .corneta { grid-area: 1 / 1; }
 .racimo .caballito { grid-area: 1 / 2; }
 .racimo .subir { grid-area: 1 / 3; }
@@ -381,6 +382,7 @@ button { touch-action: none; }
 .voz .on { background: #1c6f5b; border-color: #6fe0b4; }
 .voz .hablando { box-shadow: 0 0 0 5px rgb(111 224 180 / 0.45); }
 .voz .pidiendo { opacity: 0.7; }
+@media (max-height: 680px) { body:not(.con-tactil) .encargo.visible ~ .voz, .hud:not(.con-tactil) .encargo.visible ~ .voz { right: 290px; } } /* ventana baja: al lado del golpe, no encima */
 .con-tactil .voz { right: calc(10px + env(safe-area-inset-right)); top: calc(76px + env(safe-area-inset-top)); bottom: auto; }
 .con-tactil .voz p { font-size: 12px; }
 .con-tactil .voz kbd { display: none; }
@@ -393,8 +395,15 @@ button { touch-action: none; }
 .sala .caja { width: min(640px, 100%); padding: 16px 20px; background: #2a201a; border-radius: 14px; }
 .sala header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .sala h2 { font-size: 22px; color: var(--sol); }
-.sala .fuera { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.sala .fuera > :not(label) { grid-column: 1 / -1; }
+.sala .fuera { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px 20px; }
+.sala form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+.sala form > :not(label) { grid-column: 1 / -1; }
+.sala form label:nth-of-type(3) { grid-column: 1 / -1; }
+.sala .activas { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.sala .activas ul { max-height: 300px; overflow: auto; display: grid; gap: 6px; }
+.portada .sala .activas button { width: 100%; display: grid; gap: 4px; text-align: left; font-size: 15px; padding: 9px 12px; }
+.sala .activas button small { font-size: 12px; font-weight: 400; opacity: 0.9; }
+.portada .sala .lista[aria-pressed="true"] { color: var(--crema); background: #1c6f5b; }
 .sala label { display: grid; gap: 5px; font-size: 14px; }
 .sala input { font: inherit; font-size: 17px; width: 100%; min-height: 46px; padding: 0 12px; color: var(--tinta); background: var(--crema); border: 0; border-radius: 8px; -webkit-user-select: text; user-select: text; }
 .sala input::placeholder { color: #6d5f52; }
@@ -426,6 +435,65 @@ button { touch-action: none; }
   .portada .sala button { min-height: 40px; padding: 6px 14px; font-size: 15px; }
   .sala .codigo { font-size: 26px; }
   .sala .gente li { min-height: 28px; }
+  .sala form { gap: 6px 10px; }
+  .sala input { min-height: 38px; }
   .portada .sala .gente button { min-height: 28px; }
 }
-@media (orientation: portrait) and (max-width: 640px) { .sala .fuera, .sala .dentro { grid-template-columns: 1fr; } }
+@media (orientation: portrait) and (max-width: 640px) { .sala .fuera, .sala .dentro { grid-template-columns: 1fr; } .sala .activas ul { max-height: 190px; } }
+
+/* ───────── Movidas: golpes, cártel y guardia ───────── */
+.zona { font-weight: 700; color: var(--sol); }
+.zona:empty { display: none; }
+.movidas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); display: none; grid-template-rows: auto minmax(0, 1fr); padding: 14px 16px; border-radius: 14px; background: #2a201a; pointer-events: auto; z-index: 4; }
+.movidas.visible { display: grid; }
+.movidas header { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.movidas .lengua { display: flex; gap: 6px; }
+.movidas button { font: inherit; font-weight: 700; font-size: 15px; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 8px; color: var(--crema); background: #4a3a30; cursor: pointer; touch-action: manipulation; }
+.movidas button:hover { background: #5d4a3d; }
+.movidas button:disabled { opacity: 0.45; cursor: default; }
+.movidas button:focus-visible, .movidas input:focus-visible { outline: 3px solid var(--sol); }
+.movidas [aria-pressed='true'] { background: var(--crema); color: var(--tinta); }
+.movidas .fuerte { background: var(--sol); color: var(--tinta); }
+.movidas .hoja { overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: 10px; }
+.movidas .dice { font-size: 14px; }
+.movidas ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.movidas li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid rgb(255 243 218 / 0.14); }
+.movidas li div { min-width: 0; display: grid; }
+.movidas li b { font-size: 16px; }
+.movidas li small { font-size: 13px; opacity: 0.85; }
+.movidas li button { flex: none; min-width: 78px; }
+.movidas .fila { display: flex; flex-wrap: wrap; gap: 8px; }
+.movidas .fila:empty { display: none; }
+.movidas form { display: grid; grid-template-columns: 1fr 110px auto; gap: 10px; align-items: end; }
+.movidas label { display: grid; gap: 4px; font-size: 13px; }
+.movidas input { font: inherit; font-size: 17px; width: 100%; min-height: 44px; padding: 0 10px; color: var(--tinta); background: var(--crema); border: 0; border-radius: 8px; -webkit-user-select: text; user-select: text; }
+.movidas input[name='etiqueta'] { text-transform: uppercase; }
+.movidas .error { grid-column: 1 / -1; color: #ffb4a0; font-weight: 700; }
+.movidas .error:empty { display: none; }
+
+/* ───────── La Zulia ───────── */
+.carcel { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); width: min(430px, calc(100vw - 32px)); padding: 12px 16px; display: none; gap: 8px; border-radius: 12px; background: #1a2747; pointer-events: auto; }
+.carcel.visible { display: grid; }
+.carcel header { display: flex; justify-content: space-between; align-items: baseline; }
+.carcel h2 { font-size: 20px; }
+.carcel .falta { font-size: 22px; color: var(--sol); font-variant-numeric: tabular-nums; }
+.carcel .motivo { font-size: 14px; }
+.carcel .tiempo { height: 6px; border-radius: 3px; overflow: hidden; background: rgb(255 243 218 / 0.2); }
+.carcel .tiempo i { display: block; height: 100%; background: var(--sol); transform-origin: left; }
+.carcel .fila { display: flex; align-items: center; gap: 12px; }
+.carcel button { flex: none; font: inherit; font-weight: 700; font-size: 16px; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--sol); color: var(--tinta); cursor: pointer; touch-action: manipulation; }
+.carcel button:disabled { opacity: 0.45; }
+.carcel .nota { font-size: 13px; }
+.con-tactil .carcel { top: calc(68px + env(safe-area-inset-top)); left: 50%; width: min(330px, calc(100vw - 330px)); padding: 8px 12px; gap: 5px; }
+.con-tactil .carcel h2 { font-size: 16px; }
+.con-tactil .carcel .falta { font-size: 17px; }
+.con-tactil .carcel .motivo, .con-tactil .carcel .nota { font-size: 12px; line-height: 1.25; }
+.en-portada .movidas, .en-portada .carcel { display: none; }
+@media (max-height: 520px) { .movidas { padding: 8px 12px; } .movidas header { margin-bottom: 6px; } .movidas .hoja { gap: 6px; } .movidas button { min-height: 40px; } .movidas li { padding: 3px 0; } .movidas li b { font-size: 14px; } .movidas li small { font-size: 12px; } }
+@media (orientation: portrait) {
+  .con-tactil .carcel { top: calc(290px + env(safe-area-inset-top)); width: calc(100vw - 24px); }
+  .movidas header kbd { display: none; }
+  .movidas button { padding: 8px 11px; }
+}
+@media (orientation: portrait) and (max-width: 640px) { .movidas form { grid-template-columns: 1fr 96px; } .movidas form button { grid-column: 1 / -1; } }
+.con-tactil .movidas kbd { display: none; }

@@ -3,19 +3,20 @@ import { RUMBAS } from './party.js';
 import { NIVELES } from './calidad.js';
 import { ESCONDITE } from './police.js';
 import { HAY_RED } from './multiplayer.js';
+import { reloj as relojTurno } from './turno.js';
 import { TEXTO, vigilarVersion } from './version.js';
 
 const ESTRELLA = '<svg viewBox="0 0 24 24"><path d="M12 1.6l3.1 6.8 7.4.8-5.5 5 1.5 7.3L12 17.8l-6.5 3.7L7 14.2 1.500 9.200l7.4-.8z"/></svg>';
 const CONTROLES = [
   ['A pie', [['WASD', 'caminar'], ['Shift', 'correr'], ['Espacio', 'saltar o trepar'], ['C', 'agacharse (sigilo)'], ['V', 'saludar o celebrar'], ['E', 'acción (o clic)'], ['F', 'subir a moto o carro']]],
   ['Hierro', [['Q', 'sacar o guardar'], ['Clic', 'disparar'], ['Clic der.', 'apuntar'], ['R', 'recargar']]],
-  ['Manejando', [['WASD', 'acelerar y girar'], ['Espacio', 'freno de mano'], ['Shift', 'caballito (KLR / DR)'], ['H', 'corneta'], ['R', 'provocar'], ['F', 'bajarse']]],
-  ['General', [['G', 'encargo'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ...(HAY_RED ? [['Y', 'hablar (en sala)'], ['U', 'voz: cerca o banda'], ['O', 'mantener o abierto']] : []), ['Tab', 'ocultar ayuda']]],
+  ['Manejando', [['WASD', 'acelerar y girar'], ['Espacio', 'freno de mano'], ['Shift', 'caballito (KLR / DR)'], ['H', 'corneta'], ['L', 'sirena (de guardia)'], ['R', 'provocar'], ['F', 'bajarse']]],
+  ['General', [['K', 'golpes, cártel y policía'], ['G', 'un golpe al azar'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ...(HAY_RED ? [['J', 'cártel (en sala)'], ['Y', 'hablar (en sala)'], ['U', 'voz: cerca o banda'], ['O', 'mantener o abierto']] : []), ['Tab', 'ocultar ayuda']]],
 ];
 /** Botones de la pantalla: [tecla, código, texto, dónde ('pie' | 'manejo' | '' en ambos), dato que muestra]. */
 const BOTONES = [
   ['F', 'KeyF', 'Bajarse', 'manejo'], ['H', 'KeyH', 'Corneta', 'manejo'], ['R', 'KeyR', 'Provocar', 'manejo', null, true],
-  ['E', 'KeyE', 'Acción', 'pie', 'accion'], ['Q', 'KeyQ', 'Glock', 'pie', 'glock'], ['G', 'KeyG', 'Encargo', '', 'encargo'],
+  ['E', 'KeyE', 'Acción', 'pie', 'accion'], ['Q', 'KeyQ', 'Glock', 'pie', 'glock'], ['K', 'KeyK', 'Movidas', '', 'encargo'],
   ['N', 'KeyN', 'Mandado', '', 'mandado'], ['B', 'KeyB', 'Trabajar', 'pie'], ['X', 'KeyX', 'Trato', 'pie', 'paquetes'],
   ['1', 'Digit1', 'Mango', 'pie', 'mangos'], ['2', 'Digit2', 'Birra', 'pie', 'birras'], ['3', 'Digit3', 'Chispa', 'pie', 'chispas'],
   ['C', 'KeyC', 'Agachar', 'pie', 'agachado'], ['V', 'KeyV', 'Saludar', 'pie'], ['T', 'KeyT', 'Hora', ''], ['Z', 'KeyZ', 'Ratón', '', 'raton'],
@@ -37,7 +38,7 @@ export class UI {
         <p class="estado"></p>
       </div>
       <div class="datos"><b class="hora"></b><span class="momento"></span><b class="plata"></b><b class="gana"></b><b class="balas"></b></div>
-      <div class="bolso"><p class="respeto"><b></b><i><u></u></i></p><p class="lleva"></p></div>
+      <div class="bolso"><p class="zona"></p><p class="respeto"><b></b><i><u></u></i></p><p class="lleva"></p></div>
       <div class="balance" role="status"><h2></h2><ul></ul></div>
       <section class="encargo" aria-label="Encargo"><h2></h2><ol></ol><p></p><div class="avance"><i></i></div></section>
       <div class="viaje"></div>
@@ -62,6 +63,7 @@ export class UI {
         <button type="button">Arrancar</button>
         <p class="nota">Usa teclado, ratón y audífonos</p>
         <div class="opciones">
+          <div class="calidad personaje" role="group" aria-label="Personaje"><button type="button" data-genero="h">Hombre</button><button type="button" data-genero="m">Mujer</button></div>
           <p class="rotulo">Calidad gráfica (cambia al instante)</p>
           <div class="calidad" role="group" aria-label="Calidad gráfica">${Object.entries(NIVELES).map(([k, n]) => `<button type="button" data-calidad="${k}">${n.nombre}</button>`).join('')}</div>
           <button type="button" class="tocar"></button>
@@ -75,7 +77,7 @@ export class UI {
     this.el = {
       ayuda: q('.ayuda'), estrellas: [...raiz.querySelectorAll('.estrellas svg')], cajaE: q('.estrellas'), cuerpo: q('.cuerpo'), escondite: q('.escondite'), barra: q('.escondite i'), estado: q('.estado'),
       avisos: q('.avisos'), accion: q('.accion'), tablero: q('.tablero'), nombre: q('.nombre'), vel: q('.vel b'), aguja: q('.aguja i'), portada: q('.portada'), boton: q('.portada button'), titulo: q('.portada h1'), preso: q('.preso'), finT: q('.preso p'), finS: q('.preso span'), finL: q('.preso ul'), resT: q('.respeto b'), resI: q('.respeto u'), lleva: q('.lleva'), balance: q('.balance'), nueva: q('.nueva'), resumen: q('.resumen'), vida: q('.vida'), vidaI: q('.vida i'), sangre: q('.sangre'),
-      hora: q('.hora'), momento: q('.momento'), plata: q('.plata'), gana: q('.gana'), discrecion: q('.discrecion'), disT: q('.discrecion p'), disI: q('.discrecion i'), balas: q('.balas'), encargo: q('.encargo'), encT: q('.encargo h2'), encL: q('.encargo ol'), encP: q('.encargo p'), encA: q('.encargo .avance'), viaje: q('.viaje'),
+      hora: q('.hora'), zona: q('.zona'), momento: q('.momento'), plata: q('.plata'), gana: q('.gana'), discrecion: q('.discrecion'), disT: q('.discrecion p'), disI: q('.discrecion i'), balas: q('.balas'), encargo: q('.encargo'), encT: q('.encargo h2'), encL: q('.encargo ol'), encP: q('.encargo p'), encA: q('.encargo .avance'), viaje: q('.viaje'),
       mira: q('.mira'), medidor: q('.medidor'), medI: q('.medidor i'), medB: q('.medidor b'), dialogo: q('.dialogo'), aire: q('.aire'), aireI: q('.aire i'), telon: q('.telon'), nota: q('.nota'), opciones: q('.opciones'), tocar: q('.opciones .tocar'), completa: q('.opciones .completa'), sistema: q('.sistema'), botones: q('.botones'),
     };
     raiz.classList.add('en-portada');
@@ -118,18 +120,19 @@ export class UI {
         setTimeout(() => { b.classList.remove('seguro'); b.textContent = 'Partida nueva'; }, 3500);
         return undefined;
       }
-      if (b.dataset.calidad) al.calidad(b.dataset.calidad); else if (b === this.el.tocar) al.tocar(); else al.completa();
+      if (b.dataset.genero) al.personaje(b.dataset.genero); else if (b.dataset.calidad) al.calidad(b.dataset.calidad); else if (b === this.el.tocar) al.tocar(); else al.completa();
       return undefined;
     });
     this.el.sistema.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) al[b.dataset.que](); });
   }
 
   /** Refleja las opciones de la portada. completa: true, false o null si el navegador no la permite. */
-  opciones({ calidad, tactil, completa, aparato }) {
+  opciones({ calidad, tactil, genero, completa, aparato }) {
     const { opciones, tocar, completa: c, nota, sistema } = this.el;
     this.tactil = tactil;
     document.body.classList.toggle('con-tactil', tactil || aparato);
     for (const b of opciones.querySelectorAll('[data-calidad]')) b.setAttribute('aria-pressed', b.dataset.calidad === calidad);
+    for (const b of this.raiz.querySelectorAll('[data-genero]')) b.setAttribute('aria-pressed', b.dataset.genero === genero);
     tocar.textContent = `Controles táctiles: ${tactil ? 'sí' : 'no'}`;
     c.hidden = sistema.children[1].hidden = completa === null;
     sistema.lastElementChild.textContent = { movil: 'Fluido', normal: 'Normal', alto: 'Alto' }[calidad];
@@ -241,7 +244,7 @@ export class UI {
     const pon = (k, texto, on, off = false) => { const q = `${k}|${texto}|${on}|${off}`; if (this.memo[`b${k}`] === q) return; this.memo[`b${k}`] = q; u[k].lastChild.textContent = texto; u[k].classList.toggle('on', on); u[k].classList.toggle('nada', off); };
     pon('glock', armas.tiene ? `${armas.balas + armas.reserva}` : 'no tienes', armas.enMano, !armas.tiene);
     pon('mandado', mandados.actual ? 'en curso' : mandados.viaje ? 'carrera' : 'buscar', !!(mandados.actual || mandados.viaje));
-    pon('encargo', t ? 'dejar' : 'aceptar', !!t);
+    pon('encargo', t ? 'activo' : 'golpes', !!t);
     for (const k of ['mangos', 'birras', 'chispas']) pon(k, `${b[k]}`, false, !b[k]);
     pon('paquetes', b.paquetes ? `${b.paquetes}` : 'buscar'); // sin mercancía guía a donde se consigue
     pon('agachado', '', J.agachado);
@@ -266,7 +269,7 @@ export class UI {
     if (como) finL.innerHTML = perdido.map((l) => `<li>${l}</li>`).join('');
     preso.classList.toggle('visible', !!como);
     preso.classList.toggle('herido', como === 'herido');
-    if (como === 'preso') { finT.textContent = 'Te agarraron'; finS.textContent = 'PoliCarabobo te soltó frente a la cancha'; }
+    if (como === 'preso') { finT.textContent = 'Te agarraron'; finS.textContent = 'PoliCarabobo te lleva para La Zulia'; }
     if (como === 'herido') { finT.textContent = 'Te tumbaron'; finS.textContent = 'Los vecinos te llevaron al ambulatorio'; }
   }
 
@@ -290,8 +293,9 @@ export class UI {
   }
 
   _panel(datos) {
-    const { jugador, policia, accion } = datos;
+    const { jugador, policia, accion, turno, carcel } = datos;
     this._extras(datos);
+    this._texto('zona', datos.zona);
     const e = this.el, n = policia.estrellas, oculto = n > 0 && !policia.visto && policia.sinVer > 0.4;
     if (this.memo.nE !== n) { this.memo.nE = n; e.estrellas.forEach((s, i) => s.classList.toggle('on', i < n)); }
     this._clase('cajaE', 'perdiendo', oculto);
@@ -299,8 +303,8 @@ export class UI {
     this._clase('escondite', 'visible', oculto || S > 0.03);
     this._clase('escondite', 'sospecha', S > 0.03);
     this._estilo('barra', 'transform', `scaleX(${(S > 0.03 ? S : Math.min(1, policia.sinVer / ESCONDITE)).toFixed(2)})`);
-    this._texto('cuerpo', !n ? 'POLICARABOBO' : policia.visto ? 'EN PERSECUCIÓN - POLICARABOBO' : 'EN BÚSQUEDA - POLICARABOBO');
-    this._clase('cuerpo', 'activo', n > 0);
+    this._texto('cuerpo', turno.activo ? `DE GUARDIA ${relojTurno(turno.t)}` : carcel.activa ? 'DETENIDO EN LA ZULIA' : !n ? 'POLICARABOBO' : policia.visto ? 'EN PERSECUCIÓN - POLICARABOBO' : 'EN BÚSQUEDA - POLICARABOBO');
+    this._clase('cuerpo', 'activo', n > 0 || turno.activo);
     this._texto('estado', !n ? (S <= 0.03 ? '' : policia.ojo > 0 ? 'Sospecha: te están mirando' : 'Sospecha') : policia.arresto > 0.15 ? (jugador.vehiculo ? '¡Arranca, que te bajan!' : this.segun('¡Suéltate! Dale a Espacio', '¡Suéltate! Dale a Saltar')) : oculto ? 'Escondido' : 'Te están viendo');
     if (n && !policia.visto && !oculto) this._texto('estado', 'Te están buscando');
     this._texto('accion', accion);

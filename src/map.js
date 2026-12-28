@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Malla, crearAzar, texturaCanvas, tono, clamp } from './utils.js';
 import { pisoCancha } from './textures.js';
+import { puertoCabello, despejado } from './puerto.js';
 import { Obra, MEDIDA, Y0, fila, arbol, arbusto, mata, dracaena, cambur, palmera, tendedero, banderines, bandera, silla } from './obra.js';
 
 // ═════════════════════════ Plano de Santa Cruz (metros) ═════════════════════════
@@ -668,9 +669,10 @@ function malecon(o, r) {
 
 // ───────────────────────── Malecón, mar, monte y el cerro ─────────────────────────
 function alrededores(o, r) {
+  // (los que caían en el terreno de La Zulia se mudan al otro lado de la trocha)
   // Monte del este: entre las casas y la trocha, y al otro lado hasta el cerro
   for (let k = 0; k < 62; k++) {
-    const este = k > 34, x = este ? r.entre(119, 125.5) : r.entre(84, 104), z = este ? r.entre(-60, 88) : r.entre(-50, 38);
+    const este = k > 34, x0 = este ? r.entre(119, 125.5) : r.entre(84, 104), z = este ? r.entre(-60, 88) : r.entre(-50, 38), x = despejado(x0, z) ? 119 + ((x0 * 7) % 6) : x0;
     o.en(x, z);
     if (r.si(0.55)) arbol(o, r, 0, 0, { alto: r.entre(2.6, 4.6), copa: r.entre(2.2, 3.7), tipo: r.si(0.25) ? 'nim' : 'mango' });
     else for (let q = 0; q < 3; q++) arbusto(o, r, r.entre(-1.5, 1.5), r.entre(-1.5, 1.5), r.entre(0.7, 1.6), r.de([0x5f7d38, 0x7a8c48, 0x4f6d30]));
@@ -898,6 +900,7 @@ export function crearMapa(escena) {
   postes(o, r);
   alrededores(o, r);
   vidaDeCalle(o, crearAzar(2027)); // azar aparte: lo de antes queda donde estaba
+  puertoCabello(o);
   o.terminar();
 
   // Límites del mundo

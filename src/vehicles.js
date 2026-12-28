@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { Malla, MAT, clamp, damp, fundirPiezas, letrero, soloVisible } from './utils.js';
 import { detras } from './vista.js';
 import { motoCalle, motoAlta, carroAveo, carroCorolla, autobus, camionAseo, bicicleta, NEGRO } from './modelos.js';
+import { pickup, buseta, camionReparto } from './camionetas.js';
 import { alturaSuelo, superficieEn } from './map.js';
+import { ZULIA } from './lugares.js';
 
 // ───────────────────────── Catálogo ─────────────────────────
 // Unidades: m, s, kg. vmax en m/s (x3.6 = km/h). agarre: qué tan rápido muere el derrape lateral.
@@ -56,6 +58,28 @@ export const CATALOGO = {
     vmax: 34, acel: 12, freno: 26, giro: 2.1, agarre: 5.4, derrape: 1.0, masa: 1150, radio: 0.87, largo: 4.45, susp: 0.35,
     asiento: [0.35, 0], motor: 'carro', marchas: 5,
     armar: (col) => carroCorolla(col),
+  },
+
+  pickup: {
+    tipo: 'carro',
+    variantes: [{ nombre: 'Hilux', color: 0xe9e7e0 }, { nombre: 'Silverado', color: 0x7a1f1c }, { nombre: 'Cheyenne', color: 0x24344a }, { nombre: 'Hilux', color: 0x8d9296 }],
+    vmax: 31, acel: 11.5, freno: 23, giro: 1.95, agarre: 5.6, derrape: 1.1, masa: 1850, radio: 0.94, largo: 5.1, susp: 0.7, alto: 1.75,
+    asiento: [0.6, 0.1], motor: 'carro', marchas: 5,
+    armar: (col) => pickup(col),
+  },
+  buseta: {
+    tipo: 'carro',
+    variantes: [{ nombre: 'Buseta por puesto', color: 0x1f5fae }, { nombre: 'Buseta por puesto', color: 0x2f8f57 }, { nombre: 'Buseta por puesto', color: 0xb3362b }],
+    vmax: 24, acel: 8, freno: 18, giro: 1.8, agarre: 5.6, derrape: 1.6, masa: 2400, radio: 0.98, largo: 5.3, susp: 0.6, alto: 2.3,
+    asiento: [0.6, 1.2], motor: 'diesel', marchas: 5,
+    armar: buseta,
+  },
+  reparto: {
+    tipo: 'carro',
+    variantes: [{ nombre: 'Camión 350 con cava', color: 0x1f4fa8 }, { nombre: 'Camión 350 con cava', color: 0xd9d6cc }, { nombre: 'Camión 350 con cava', color: 0xa8281f }],
+    vmax: 21, acel: 6.5, freno: 15, giro: 1.65, agarre: 5.8, derrape: 2.4, masa: 4200, radio: 1.05, largo: 6.1, susp: 0.5, alto: 2.7, puntos: 4,
+    asiento: [0.8, 1.4], motor: 'diesel', marchas: 5,
+    armar: camionReparto,
   },
 
   // ───── Vida diaria ─────
@@ -116,6 +140,31 @@ export const CATALOGO = {
     },
   },
 
+  patrullon: {
+    tipo: 'carro', oculto: true,
+    variantes: [{ nombre: 'Pick-up PoliCarabobo', color: 0xf4f3ee }],
+    vmax: 32, acel: 13, freno: 26, giro: 2.2, agarre: 6.2, derrape: 1.2, masa: 1950, radio: 0.94, largo: 5.1, susp: 0.7, alto: 1.8,
+    asiento: [0.6, 0.1], motor: 'carro', marchas: 5,
+    armar(col) {
+      const p = pickup(col, {
+        vidrio: 0x07090c, rin: GRIS_RIN,
+        extra(m) {
+          for (const s of [-1, 1]) {
+            m.caja(0.015, 0.2, 1.9, s * 0.925, 0.82, 0.12, MARINO).caja(0.015, 0.035, 4.3, s * 0.925, 0.96, -0.2, CELESTE).caja(0.015, 0.02, 4.3, s * 0.925, 0.995, -0.2, DORADO);
+            m.tubo([s * 0.74, 1.1, -0.95], [s * 0.74, 1.75, -0.95], 0.035, 0.035, NEGRO).tubo([s * 0.74, 1.72, -0.95], [s * 0.74, 1.12, -2.1], 0.03, 0.03, NEGRO);
+          }
+          m.barra([-0.74, 1.74, -0.95], [0.74, 1.74, -0.95], 0.06, NEGRO).caja(1.2, 0.07, 0.3, 0, 1.75, -0.12, NEGRO);
+          for (const y of [0.42, 0.72, 1]) m.barra([-0.66, y, 2.66], [0.66, y, 2.66], 0.07, NEGRO);
+          for (const x of [-0.66, 0.66]) m.barra([x, 0.36, 2.66], [x, 1.03, 2.66], 0.07, NEGRO);
+        },
+      });
+      for (const s of [-1, 1]) rotular(p.g, 1.7, 0.17, [s * 0.937, 0.82, 0.12], [0, (s * Math.PI) / 2, 0], '#ffffff');
+      rotular(p.g, 0.9, 0.13, [0, 0.86, -2.545], [0, Math.PI, 0], '#14244f');
+      p.coctelera = luzPolicial([p.g, 0.52, 0.15, 0.25, [0.3, 1.85, -0.12], [-0.3, 1.85, -0.12]]);
+      return p;
+    },
+  },
+
   motopoli: {
     tipo: 'moto', oculto: true,
     variantes: [{ nombre: 'Moto PoliCarabobo', color: 0xf4f3ee }],
@@ -142,7 +191,7 @@ export const CATALOGO = {
   },
 };
 
-const MARINO = 0x14244f, CELESTE = 0x58b4e6, ROJO = 0xc8202a, DORADO = 0xe0ad2c;
+const MARINO = 0x14244f, CELESTE = 0x58b4e6, ROJO = 0xc8202a, DORADO = 0xe0ad2c, GRIS_RIN = 0x3a3c40;
 
 /** Rótulo POLICARABOBO dibujado en canvas (sin imágenes externas). */
 function rotular(grupo, ancho, alto, pos, giro, tinta) {
@@ -581,6 +630,8 @@ export function estacionar(vehiculos) {
     ['aveo', 30, 68.9, E, 1], ['ek', 86, 43, E, 1], ['klr', 100, 49, 2, 2], ['corolla', 59, 58, 0, 2],
     ['aveo', -20, -69, E, 0], ['corolla', 40, -75, -E, 0], ['bera', -100, -69, E, 1], ['aveo', -118.8, 40, 0, 3], ['ek', 20, -114.8, E, 2], ['corolla', -90, -125.2, -E, 2], ['klr', -40, -125.4, 2.6, 1], ['aveo', 30, -125.2, -E, 1],
   ];
+  puestos.push(['reparto', -65.3, 64, Math.PI, 0], ['pickup', -100, -75, -E, 1], ['pickup', 100, -125.2, E, 0], ['buseta', -14, -125.2, -E, 0], ['pickup', 20, -69, E, 2], ['reparto', 40, -114.9, E, 2],
+    ...ZULIA.patrullas.map(([m, x, z]) => [m, x, z, E, 0]));
   const lista = puestos.map((p) => vehiculos.crear(...p));
   const propia = vehiculos.crear('bera', 6.5, 8.6, E, 0);
   propia.robado = true; // la moto del jugador: montarse no es delito

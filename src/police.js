@@ -6,7 +6,7 @@ import { liberar } from './vehicles.js';
 import { crearAzar, dampAngulo } from './utils.js';
 
 // Cuántas unidades salen según las estrellas (las motos, desde la segunda)
-const UNIDADES = { patrulla: [0, 1, 1, 2, 2, 3], motopoli: [0, 0, 1, 1, 2, 3] };
+const UNIDADES = { patrulla: [0, 1, 1, 1, 1, 2], patrullon: [0, 0, 0, 1, 1, 1], motopoli: [0, 0, 1, 1, 2, 3] };
 const VISTA = 46; // m a los que una patrulla te reconoce
 export const ESCONDITE = 8; // s sin ser visto para empezar a bajar estrellas
 const SIGUIENTE = 3; // s por cada estrella adicional
@@ -16,7 +16,16 @@ const RECONOCER = 0.6; // s que deben mirarte para volver a encontrarte si estab
 const BAJARSE = 12; // m a los que los oficiales se bajan a buscarte
 const CORRER = 5.9; // m/s de un oficial a pie (tú corres a 7,2)
 const TREGUA = 2.5; // s entre la voz de alto y el primer tiro
-const ES_POLI = (v) => v.modelo === 'patrulla' || v.modelo === 'motopoli';
+const ES_POLI = (v) => v.modelo in UNIDADES;
+
+const LUZ = { r1: new THREE.Color(0xff2a1a), r0: new THREE.Color(0x4a0d0a), a1: new THREE.Color(0x3a70ff), a0: new THREE.Color(0x0c1840) };
+/** Un cuadro de la coctelera de `v`. Devuelve qué luz está prendida. */
+export function titilar(v, t, on) {
+  const f = (t * 2.6) % 1, [r, a] = v.partes.coctelera, rojo = on && f < 0.5 && (f * 10) % 1 < 0.7, azul = on && f >= 0.5 && (f * 10) % 1 < 0.7;
+  r.color.copy(rojo ? LUZ.r1 : LUZ.r0);
+  a.color.copy(azul ? LUZ.a1 : LUZ.a0);
+  return { rojo, azul };
+}
 
 /**
  * Con qué te apuntan y cuándo disparan, según las estrellas.
@@ -144,14 +153,15 @@ export class Policia {
       escena.add(l);
       return l;
     });
-    this.colores = { r1: new THREE.Color(0xff2a1a), r0: new THREE.Color(0x4a0d0a), a1: new THREE.Color(0x3a70ff), a0: new THREE.Color(0x0c1840) };
   }
 
   get estrellas() { return Math.floor(this.calor + 1e-6); }
 
   /** Suma calor. Devuelve true si subió al menos una estrella. */
   delito(cantidad, motivo, mundo) {
+    if (mundo.jugador.poli) { mundo.turno.falta(motivo, mundo); return false; } // de guardia no te persiguen: te quitan la placa
     const antes = this.estrellas;
+    if (motivo) this.motivo = motivo; // lo que leerá en La Zulia
     this.calor = Math.min(5, this.calor + cantidad);
     this.ultimo.copy(mundo.jugador.pos);
     if (antes > 0 || this.estrellas > 0) this.sinVer = 0;
@@ -166,19 +176,20 @@ export class Policia {
 
   /** Algo raro, pero no un delito claro: solo cuenta si un policía lo ve, y llena el medidor de sospecha. */
   sospechar(n, motivo, mundo) {
-    if (this.ojo <= 0) return;
+    if (this.ojo <= 0 || mundo.jugador.poli) return;
     if (this.estrellas > 0) { this.delito(n * 0.3, motivo, mundo); return; }
     this._llenar(n * (0.6 + 0.4 * this.ojo), motivo, mundo, 'La patrulla te tiene entre ojos');
   }
 
   /** Ningún policía lo vio, pero la gente habla. */
   rumor(n, motivo, mundo) {
+    if (mundo.jugador.poli) return;
     if (this.estrellas > 0) this.delito(n * 0.25, motivo, mundo); else this._llenar(n, motivo, mundo, 'La gente está comentando');
   }
 
   /** Un delito claro: frente a la policía son estrellas; sin policía, depende de quién lo cuente. */
   crimen(estrellas, motivo, mundo, dicen = 0.6) {
-    if (this.ojo > 0) this.delito(estrellas, motivo, mundo); else if (dicen) this.rumor(dicen, motivo, mundo);
+    if (this.ojo > 0 || mundo.jugador.poli) this.delito(estrellas, motivo, mundo); else if (dicen) this.rumor(dicen, motivo, mundo);
   }
 
   _llenar(n, motivo, mundo, dicho) {
@@ -232,7 +243,7 @@ export class Policia {
     if (this.calma < RONDA || this.patrullas.length) return;
     this.calma = 0;
     const hay = trafico.lista.filter((t) => ES_POLI(t.v)).map((t) => t.v.modelo);
-    for (const modelo of ['patrulla', 'motopoli'].slice(0, this.rondas)) if (!hay.includes(modelo)) trafico.agregar(modelo, jugador.pos, 70);
+    for (const modelo of [(this.vuelta = !this.vuelta) ? 'patrulla' : 'patrullon', 'motopoli'].slice(0, this.rondas)) if (!hay.includes(modelo) && hay.length < this.rondas) trafico.agregar(modelo, jugador.pos, 70);
   }
 
   limpiar() {
@@ -562,13 +573,9 @@ export class Policia {
   }
 
   _sirenas(t, J) {
-    const k = this.colores;
     let cerca = null;
     for (const p of this.patrullas) {
-      const f = (t * 2.6 + p.fase) % 1, on = !p.retira, [r, a] = p.v.partes.coctelera;
-      const rojo = on && f < 0.5 && (f * 10) % 1 < 0.7, azul = on && f >= 0.5 && (f * 10) % 1 < 0.7;
-      r.color.copy(rojo ? k.r1 : k.r0);
-      a.color.copy(azul ? k.a1 : k.a0);
+      const on = !p.retira, { rojo, azul } = titilar(p.v, t + p.fase, on);
       const d = p.v.pos.distanceTo(J);
       if (on && (!cerca || d < cerca.d)) cerca = { v: p.v, d, rojo, azul };
     }

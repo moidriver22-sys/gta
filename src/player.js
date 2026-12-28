@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Personaje, ponerArmas, ponerTrago } from './characters.js';
+import { persona } from './characters.js';
+import { liberar } from './vehicles.js';
 import { alturaSuelo, LUGARES } from './map.js';
 import { clamp, damp, dampAngulo, angulo } from './utils.js';
 
@@ -7,19 +8,36 @@ const RADIO = 0.34;
 const TREPA = 1.05; // m: hasta esta altura se pasa por encima con Espacio o corriendo
 const EMPUJE = { arranca: 15, frena: 20 }; // m/s²
 
+/** 'h' o 'm': el personaje elegido, se recuerda en el aparato. */
+export const generoGuardado = () => { try { return localStorage.getItem('santacruz.personaje') === 'm' ? 'm' : 'h'; } catch { return 'h'; } };
+
 export class Jugador {
   constructor(escena) {
     this.escena = escena;
-    this.pj = new Personaje({ piel: 0xa86f49, camisa: 0xf2e9d3, pantalon: 0x2f3b52, gorra: 0xb8261d, cadena: true, franja: 0xb8261d, zapatos: 0xf4f3ee });
-    ponerArmas(this.pj);
-    this.pj.trago = ponerTrago(this.pj);
-    this.pj.trago.visible = false;
+    this.genero = generoGuardado();
+    this.poli = false; // de turno en PoliCarabobo, ver turno.js
+    this.colgado = []; // lo que lleva en la espalda
+    this.pj = persona(this.genero);
     this.efecto = { mareo: 0, chispa: 0, bajon: 0 }; // los pone consumo.js
     escena.add(this.pj.grupo);
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
     this.reaparecer();
   }
+
+  /** Cambia de personaje o de ropa sin tocar nada más: ni el sitio, ni el vehículo, ni lo que lleva encima. */
+  vestir(genero, poli = this.poli) {
+    if (genero === this.genero && poli === this.poli) return;
+    const antes = this.pj, v = this.vehiculo, pj = this.pj = persona(genero, poli);
+    this.genero = genero;
+    this.poli = poli;
+    for (const o of this.colgado) pj.torso.add(o); // three lo saca solo del cuerpo anterior
+    pj.armar(antes.arma);
+    if (v) { v.bajar(); v.sentar(pj); } else { this.escena.remove(antes.grupo); this.escena.add(pj.grupo); this._colocar(); }
+    liberar(antes.grupo);
+  }
+
+  colgar(o) { this.colgado.push(o); this.pj.torso.add(o); }
 
   /** Una herida. La vida vuelve sola si pasas un rato a salvo. */
   herir(dano) {
@@ -28,7 +46,7 @@ export class Jugador {
     this.aSalvo = 0;
   }
 
-  reaparecer() {
+  reaparecer(i = LUGARES.inicio) {
     this.vida = 100;
     this.herida = this.aSalvo = 0;
     this.agarrado = this.agachado = this.apuntando = this.forcejeo = this.porBajar = false;
@@ -38,7 +56,6 @@ export class Jugador {
     this.aire = 1;
     this.accion = null;
     if (this.vehiculo) this._soltar();
-    const i = LUGARES.inicio;
     this.pos.set(i.x, alturaSuelo(i.x, i.z), i.z);
     this.vel.set(0, 0, 0);
     this.rumbo = i.rumbo;

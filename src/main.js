@@ -14,13 +14,13 @@ import { Ciclo } from './ciclo.js';
 import { Armas } from './armas.js';
 import { Bolsillo, Consumo } from './consumo.js';
 import { Contactos } from './contactos.js';
-import { Encargos } from './encargos.js';
+import { RobRun } from './robrun.js';
 import { Mangos } from './mangos.js';
 import { Interiores } from './interiores.js';
 import { Barrio } from './barrio.js';
 import { Juegos } from './cancha.js';
 import { Voces } from './voces.js';
-import { Calidad, NIVELES, esMovil, esTactil } from './calidad.js';
+import { Calidad, NIVELES, esMovil, esTactil, recordar } from './calidad.js';
 import { Acciones } from './acciones.js';
 import { Tactil } from './tactil.js';
 import { Pantalla } from './pantalla.js';
@@ -34,9 +34,15 @@ import { Recorte } from './recorte.js';
 import { Sombras } from './sombras.js';
 import { mirarDesde } from './vista.js';
 import { HAY_RED, Multijugador } from './multiplayer.js';
-import { micro } from './remotos.js';
+import { micro, canalDe } from './remotos.js';
 import { Voz } from './voice.js';
 import { Sala } from './sala.js';
+import { Vestibulo } from './vestibulo.js';
+import { Cartel } from './cartel.js';
+import { Turno } from './turno.js';
+import { Carcel } from './carcel.js';
+import { Movidas } from './movidas.js';
+import { ZULIA, zonaDe } from './lugares.js';
 
 const lienzo = document.getElementById('juego');
 // El suavizado va siempre: con la nitidez en 1.0 hace falta, y en la tarjeta de un teléfono cuesta mucho menos que subir la resolución
@@ -67,7 +73,8 @@ const bolsillo = new Bolsillo();
 const armas = new Armas(jugador, camara);
 const consumo = new Consumo(jugador, bolsillo);
 const contactos = new Contactos(escena, npcs);
-const encargos = new Encargos(escena, jugador);
+const encargos = new RobRun(escena, jugador);
+const turno = new Turno(escena), carcel = new Carcel(ui.raiz), movidas = new Movidas(ui.raiz);
 const mangos = new Mangos(escena, mapa.mangos, jugador);
 const juegos = new Juegos(escena, mapa.colisiones, npcs, jugador, ui);
 const puestos = new Puestos(escena, mapa.colisiones, npcs, interiores.puertas, ui);
@@ -82,10 +89,10 @@ ui.alAvisar = (tipo) => tipo && audio.aviso(tipo === 'bien');
 /** Lo que cada sistema necesita de los demás. */
 const mundo = {
   escena, colisiones: mapa.colisiones, efectos, vehiculos, trafico, npcs, fiestas, jugador, policia, audio, ui, camara,
-  ciclo, bolsillo, armas, consumo, encargos, juegos, voces, puestos, tratos, mandados, progreso, ambiente, liberarCursor, saludar,
+  ciclo, bolsillo, armas, consumo, encargos, juegos, voces, puestos, tratos, mandados, progreso, ambiente, turno, carcel, movidas, liberarCursor, saludar,
   alAtropellar(v, n) {
     audio.choque(n.pos, 5);
-    if (v.conductor !== 'jugador') return;
+    if (v.conductor !== 'jugador' || (jugador.poli && n.ladron)) return;
     policia.crimen(1, '¡Atropellaste a alguien!', mundo, 0.6);
     npcs.asustar(n.pos.x, n.pos.z, 22);
   },
@@ -112,13 +119,14 @@ function saludar() {
 }
 /** Lo que se hace con E: cada sistema dice qué ofrece donde está parado el jugador, y gana lo más cercano. */
 let opcion = null; // la de este momento; se busca unas 20 veces por segundo, y siempre al apretar E
-/** Con un panel abierto (cartas o puesto), el teclado es del panel. */
-const ocupado = () => juegos.jugandoCartas || !!puestos.abierto;
+/** Con un panel abierto (cartas, puesto o movidas), el teclado es del panel. */
+const ocupado = () => juegos.jugandoCartas || !!puestos.abierto || !!movidas.abierto;
 const conOpciones = [encargos, mandados, puestos, tratos, juegos, interiores, contactos, mangos, armas, ...fiestas];
+const deGuardia = [turno, juegos, interiores, mangos], enLaZulia = [carcel]; // con el uniforme puesto no hay movidas
 function buscarOpcion() {
   if (jugador.vehiculo || jugador.accion?.quieto || ocupado() || juegos.conBalon) return null;
   let mejor = null;
-  for (const s of conOpciones) { const o = s.opcion(mundo); if (o && (!mejor || o.d < mejor.d)) mejor = o; }
+  for (const s of carcel.activa ? enLaZulia : jugador.poli ? deGuardia : conOpciones) { const o = s.opcion(mundo); if (o && (!mejor || o.d < mejor.d)) mejor = o; }
   return mejor;
 }
 
@@ -129,12 +137,41 @@ let estado = 'inicio'; // inicio | jugando | pausa | fin. Va antes de Pantalla: 
 let sala = null;
 const avisoRed = (t, tipo) => ui.aviso(t, tipo), cambioRed = () => { audio.enSala = multi.dentro; if (!multi.dentro) { audio.charlar(false); miMicro.visible = false; } sala?.refrescar(); };
 const voz = new Voz(audio, { cambio: () => sala?.refrescar(), aviso: avisoRed });
-const multi = mundo.multi = new Multijugador(escena, { cambio: cambioRed, aviso: avisoRed, par: (r) => voz.par(r), pista: (r, p) => voz.recibir(r, p), seFue: (r) => voz.soltar(r) });
+const multi = mundo.multi = new Multijugador(escena, { cambio: cambioRed, aviso: avisoRed, par: (r) => voz.par(r), pista: (r, p) => voz.recibir(r, p), seFue: (r) => voz.soltar(r), ficha: miFicha, cambioFicha, juego: sucesoRed, grupo: () => canalDe({ poli: jugador.poli, cartel: cartel.mio, combo: multi.yo?.combo }) });
+const cartel = mundo.cartel = new Cartel(multi, ui, audio), vestibulo = new Vestibulo();
+/** Lo que los demás saben de mí, además de dónde estoy. */
+function miFicha() { return { g: jugador.genero, r: jugador.poli ? 1 : 0, c: cartel.mio, h: encargos.ficha, s: turno.sirena ? 1 : 0, p: carcel.activa || porArrestar ? 1 : 0, e: policia.estrellas }; }
+/** Cambió algo de otro: suena la alarma de su golpe y se entera la guardia. */
+function cambioFicha(r, antes) {
+  if (r.golpe && r.golpe[0] !== antes.golpe?.[0]) encargos.sonar(r.golpe[0]);
+  if (r.golpe && (r.golpe[0] !== antes.golpe?.[0] || r.golpe[1] !== antes.golpe[1])) {
+    turno.alarma(r, mundo);
+    if (r.golpe[1] === 2 && cartel.mio && r.cartel?.id === cartel.mio.id) ui.aviso(`${r.nombre} tiene el botín: acompáñalo a entregar`);
+  }
+  if (r.poli !== antes.poli) ui.aviso(r.poli ? `${r.nombre} está de guardia en PoliCarabobo` : `${r.nombre} terminó su guardia`);
+  if (r.cartel?.id !== antes.cartel?.id || r.poli !== antes.poli) sala?.refrescar();
+}
+let porArrestar = null, frenado = 0, estrellasDichas = 0; // me agarraron con el juego en pausa · s con el motor apagado
+/** Un suceso de otro jugador. Quién puede hacer qué se revisa aquí, en el aparato del que lo recibe. */
+function sucesoRed(r, que, dato) {
+  if (que === 'cobro') encargos.repartir(r, dato | 0, mundo);
+  else if (que === 'invita') cartel.recibir(r, dato);
+  else if (que === 'preso') turno.atrapado(r, mundo);
+  else if (r.poli && !jugador.poli && !carcel.activa && !porArrestar && (estado === 'jugando' || estado === 'pausa') && !jugador.adentro && (encargos.ficha || policia.estrellas > 0)) {
+    const d = Math.hypot(r.pos.x - jugador.pos.x, r.pos.z - jugador.pos.z);
+    if (que === 'arresto' && d < 7 && jugador.rapidez < 7) {
+      porArrestar = r.nombre;
+      multi.mandar('preso', null, r.id);
+      multi.tocar();
+    } else if (que === 'intercepta' && d < 16 && jugador.vehiculo && !(frenado > -10 && frenado !== 0)) { frenado = 3.2; ui.aviso(`${r.nombre} te cerró el paso: se apagó el motor`, 'alerta'); }
+  }
+}
 const miMicro = micro();
 escena.add(miMicro);
 /** Siempre, también en pausa: los demás tienen que seguir viéndote y oyéndote. */
 function jugarEnRed(dt) {
-  if (!multi.dentro) return;
+  cartel.actualizar();
+  if (!multi.dentro) { vestibulo.callar(); return; }
   const J = visible();
   voz.tecla = entrada.tecla('KeyY') && voz.listo;
   if (entrada.pulsada('KeyY') && (voz.estado === 'apagado' || voz.forma === 'abierto')) sala.tocarMicro();
@@ -145,6 +182,8 @@ function jugarEnRed(dt) {
   for (const r of multi.lista) if (r.v && !r.adentro) audio.ajenos.push(r.v);
   voz.actualizar(dt, J.pos, multi);
   sala.actualizar();
+  vestibulo.anunciar(dt, multi, () => ({ zona: zonaDe(J.pos.x, J.pos.z), golpe: !!encargos.ficha || multi.lista.some((r) => r.golpe) }), sala.visible);
+  if (estrellasDichas !== policia.estrellas) { estrellasDichas = policia.estrellas; multi.tocar(); }
   miMicro.visible = voz.hablando && estado !== 'inicio' && !jugador.adentro;
   if (miMicro.visible) miMicro.position.set(J.pos.x, J.pos.y + (jugador.vehiculo && !jugador.vehiculo.esMoto ? 2.3 : jugador.agachado ? 1.65 : 2.05), J.pos.z);
 }
@@ -156,16 +195,18 @@ const rutina = new Rutina({ ciclo, npcs, fiestas, trafico, barrio, puestos, mand
 const acciones = new Acciones({ entrada, mapa, contactos, mangos, interiores, juegos, fiestas, puestos, tratos, mandados }, mundo);
 const tactil = new Tactil(ui.raiz, entrada, acciones);
 const pantalla = new Pantalla(ui.raiz, () => tactil.activo || esTactil(), () => pausar(), (t) => ui.aviso(t));
-const mostrarOpciones = () => ui.opciones({ calidad: calidad.nivel, tactil: tactil.activo, completa: pantalla.sePuede ? pantalla.completa : null, aparato: esMovil() });
+const mostrarOpciones = () => ui.opciones({ calidad: calidad.nivel, tactil: tactil.activo, genero: jugador.genero, completa: pantalla.sePuede ? pantalla.completa : null, aparato: esMovil() });
 const ponerTactil = (si) => { tactil.mostrar(si); mostrarOpciones(); };
 ui.conectar({
   calidad: (n) => ponerCalidad(n),
+  personaje: (g) => ponerPersonaje(g),
   graficos: () => rotarCalidad(),
   tocar: () => ponerTactil(!tactil.activo),
   completa: () => pantalla.alternar(),
   pausa: () => pausar(),
   nueva: () => progreso.empezarDeCero(),
 });
+function ponerPersonaje(g) { jugador.vestir(g); recordar('santacruz.personaje', g); multi.tocar(); mostrarOpciones(); }
 function ponerCalidad(n) { calidad.poner(n); vehiculos.mostrar(visible().pos); mostrarOpciones(); }
 /** El botón de la pantalla (o la P) pasa a la siguiente calidad sin pausar. */
 function rotarCalidad() {
@@ -173,7 +214,7 @@ function rotarCalidad() {
   ponerCalidad(n);
   ui.aviso(`Calidad: ${NIVELES[n].nombre}`);
 }
-if (HAY_RED) sala = new Sala(ui.raiz, ui.el.portada, ui.el.opciones, multi, voz, avisoRed);
+if (HAY_RED) sala = new Sala(ui.raiz, ui.el.portada, ui.el.opciones, multi, voz, avisoRed, vestibulo, ponerPersonaje);
 ui.partida(progreso);
 pantalla.alCambiar(mostrarOpciones);
 ponerTactil(esTactil());
@@ -188,6 +229,7 @@ const mundoAfuera = Object.create(mundo, { jugador: { value: afuera } });
 const visible = () => (jugador.adentro ? afuera : jugador);
 
 // ───────── Subir y bajar ─────────
+const ELLA = (v) => v.esMoto || /^(Buseta|Encava|Patrulla|Pick-up|Silverado|Hilux|Cheyenne)/.test(v.nombre);
 function montarse(v) {
   const conChofer = v.conductor === 'npc';
   const { x, z } = v.pos;
@@ -202,9 +244,12 @@ function montarse(v) {
   }
   jugador.subir(v);
   audio.puerta();
-  if (!v.robado) {
+  const patrulla = !!v.partes.coctelera;
+  if (jugador.poli) { if (conChofer) ui.aviso('Vehículo requisado por la guardia'); else if (patrulla) ui.aviso(ui.segun('L prende la sirena', 'El botón Sirena prende las luces')); }
+  else if (!v.robado || patrulla) {
     v.robado = true;
-    if (conChofer) policia.crimen(1, `Le quitaste ${v.esMoto ? 'la moto' : 'el carro'} al chofer`, mundo, 0.7);
+    if (patrulla) policia.delito(2, '¡Te llevaste una patrulla!', mundo);
+    else if (conChofer) policia.crimen(1, `Le quitaste ${v.esMoto ? 'la moto' : 'el carro'} al chofer`, mundo, 0.7);
     else if (vistos || policia.mirando()) policia.crimen(1, '¡Te vieron robando!', mundo, 0.5);
     else ui.aviso('Nadie te vio', 'bien');
     if (conChofer || vistos) npcs.asustar(x, z, 16);
@@ -236,7 +281,7 @@ function vigilarManejo(dt) {
   if (v.golpe > 3) camara.sacudida = Math.min(1, v.golpe / 16);
   // Si te embisten, ni ese choque ni la pared contra la que te mandan son delito tuyo
   if (v.golpe > 3 && v.golpeA && !v.culpa) empujado = 1.5; else empujado -= dt;
-  if (v.golpe > 8.5 && empujado <= 0 && reposoChoque <= 0) {
+  if (v.golpe > 8.5 && !jugador.poli && empujado <= 0 && reposoChoque <= 0) {
     reposoChoque = 1.4;
     const aPolicia = v.golpeA?.conductor === 'policia';
     // Un roce no es delito: cuenta lo que vean, y solo un golpe duro vale una estrella de una vez
@@ -271,6 +316,11 @@ let sinGente = 0; // s que la gente lleva sin actualizarse dentro de un cuadro
 function paso(dt, i, n) {
   const primero = i === 0, ultimo = i === n - 1;
   if (!ocupado()) jugador.actualizar(dt, entrada, camara.yaw, mundo, camara.pitch);
+  if (frenado > -10) { // le cerraron el paso: el motor no responde
+    frenado -= dt;
+    const v = jugador.vehiculo;
+    if (frenado > 0 && v) { v.ctrl.gas = 0; v.vel.multiplyScalar(Math.max(0, 1 - 3.5 * dt)); }
+  }
   if (primero) trafico.actualizar(dt * n, mundo);
   const preso = primero && policia.actualizar(dt * n, t, jugador.adentro ? mundoAfuera : mundo);
   vehiculos.actualizar(dt, mundo);
@@ -280,17 +330,23 @@ function paso(dt, i, n) {
   sinGente += dt;
   if (ultimo || sinGente > 0.03) { npcs.actualizar(sinGente, mundo); sinGente = 0; }
   if (ultimo) efectos.actualizar(dt * n);
-  if (jugador.vida <= 0) terminar('herido'); else if (preso) terminar('preso');
+  if (jugador.vida <= 0) terminar('herido'); else if ((preso || porArrestar) && !carcel.activa) terminar('preso');
 }
 
-/** Se acabó la carrera: preso o herido, y de vuelta a la cancha. */
+/** Se acabó la carrera: herido, y de vuelta a la cancha; o preso, y para La Zulia. */
 function terminar(como) {
+  const preso = como === 'preso', a = encargos.actual, causa = {
+    motivo: `${a && encargos.ficha ? `robo en ${a.g.nombre}` : (policia.motivo || 'andabas en algo').replace(/[¡!]/g, '')}${porArrestar ? `. Te agarró ${porArrestar}` : ''}`,
+    estrellas: Math.max(1, policia.estrellas, a && encargos.ficha ? a.g.calor : 0), botin: encargos.conBotin ? a.paga : 0,
+  };
   estado = 'fin';
+  porArrestar = null;
+  movidas.cerrar();
   juegos.mesa.cerrar();
   juegos.soltar();
   puestos.cancelar();
   const perdido = progreso.castigo(como, policia.estrellas, tratos); // multa, decomiso y horas que pasan
-  encargos.cancelar();
+  encargos.perder(mundo);
   mandados.cancelar();
   ui.fin(como, perdido);
   audio.aviso(false);
@@ -298,13 +354,14 @@ function terminar(como) {
     policia.limpiar();
     consumo.limpiar();
     interiores.ocultar();
-    jugador.reaparecer();
+    jugador.reaparecer(preso ? ZULIA.celda : undefined);
+    if (preso) carcel.entrar(mundo, causa);
     camara.reiniciar(jugador.rumbo);
     entrada.soltar();
     rutina.aplicar(true, jugador.pos);
     ui.fin('');
     if (estado === 'fin') estado = 'jugando';
-  }, 4200);
+  }, preso ? 3000 : 4200);
 }
 
 const TOPE = esMovil() ? 10.5 : 0; // ms: en pantallas de 120 Hz se dibujan 60, que la otra mitad es puro calor
@@ -324,15 +381,22 @@ const marcasContactos = contactos.lista.map((n) => ({ get x() { return n.pos.x; 
 /** Los puntos del minimapa. */
 function juntarMarcas() {
   marcas.length = 0;
-  marcas.push(...encargos.marcas(), ...marcasContactos, ...puestos.marcas(), ...tratos.marcas(bolsillo), ...mandados.marcas());
+  marcas.push(...encargos.marcas(mundo));
+  turno.marcas(marcas);
+  if (!jugador.poli) marcas.push(...marcasContactos, ...puestos.marcas(), ...tratos.marcas(bolsillo), ...mandados.marcas());
   for (const { v } of trafico.lista) if (v.conductor === 'policia') marcas.push({ x: v.pos.x, z: v.pos.z, color: '#7fb2ff', r: 7, borde: false }); // las de ronda
   if (acciones.guia) marcas.push(acciones.marca);
-  for (const r of multi.lista) if (r.visto) marcas.push(r.marca);
+  for (const r of multi.lista) if (r.visto) {
+    const busco = jugador.poli && !r.poli && (r.golpe || r.estrellas > 0);
+    r.marca.color = busco && t % 0.6 < 0.3 ? '#ff3b2a' : r.tono;
+    r.marca.borde = !!busco || (!!cartel.mio && r.cartel?.id === cartel.mio.id);
+    marcas.push(r.marca);
+  }
   return marcas;
 }
 // Los mismos objetos en todos los cuadros: lo que se crea sesenta veces por segundo termina en tirones cuando el navegador recoge la basura
-const datosUI = { policia, bolsillo, armas, encargos, ciclo, tratos, progreso, mandados, marcas: juntarMarcas };
-const oido = { jugador, ciclo, fiestas }, datosAudio = { vehiculos };
+const datosUI = { policia, bolsillo, armas, encargos: { get tarea() { return turno.activo ? turno.tarea : encargos.tarea; } }, turno, carcel, ciclo, tratos, progreso, mandados, marcas: juntarMarcas };
+const oido = { jugador, ciclo, fiestas }, datosAudio = { vehiculos }, sirenas = [];
 let proximaOpcion = 0;
 function avanzar(dt) {
   let accion = '', carro = null;
@@ -344,6 +408,9 @@ function avanzar(dt) {
     for (const f of fiestas) f.compas = audio.pulso(f);
     if (estado === 'jugando') {
       const v = jugador.vehiculo;
+      if (entrada.pulsada('KeyK') || (movidas.abierto && entrada.pulsada('Escape'))) { if (movidas.abierto) movidas.cerrar(); else if (!ocupado()) movidas.abrir(jugador.poli ? 'guardia' : 'golpes', mundo); }
+      if (entrada.pulsada('KeyJ') && !ocupado()) { if (cartel.invitacion) cartel.aceptar(); else movidas.abrir('cartel', mundo); }
+      movidas.actualizar(dt);
       if (entrada.pulsada('KeyZ') && !ocupado()) liberarCursor(!entrada.suelto);
       if (entrada.pulsada('KeyT') && !ocupado()) { ciclo.adelantar(); ui.aviso('Pasan las horas…'); }
       if (entrada.pulsada('KeyV') && !ocupado() && !saludar()) jugador.gesto('celebrar', 1.5, false);
@@ -364,6 +431,8 @@ function avanzar(dt) {
         consumo.actualizar(dt, entrada, mundo);
       }
       encargos.actualizar(dt, entrada, mundo, t);
+      turno.actualizar(dt, entrada, mundo, t);
+      carcel.actualizar(dt, mundo);
       mangos.actualizar(dt, mundo);
       mandados.actualizar(dt, mundo);
       if (entrada.pulsada('KeyF') && !enMesa && !jugador.adentro) {
@@ -382,7 +451,7 @@ function avanzar(dt) {
       for (let i = 0; i < n && estado === 'jugando'; i++) { paso(dt / n, i, n); entrada.nuevas.clear(); }
       if (!jugador.vehiculo && !jugador.adentro && !ocupado()) {
         const c = carro = vehiculos.cercano(jugador.pos.x, jugador.pos.z);
-        if (c) accion = `${entrada.tactil ? '' : 'F   '}${c.robado || !c.conductor ? 'Subirte a' : 'Quitarle'} ${c.esMoto ? 'la' : 'el'} ${c.nombre}`;
+        if (c) accion = `${entrada.tactil ? '' : 'F   '}${c.robado || !c.conductor ? (ELLA(c) ? 'Subirte a la' : 'Subirte al') : ELLA(c) ? 'Quitarle la' : 'Quitarle el'} ${c.nombre}`;
       }
       if (jugador.vehiculo || (proximaOpcion -= dt) <= 0) { proximaOpcion = 0.05; opcion = buscarOpcion(); }
       if (opcion) accion = `${entrada.tactil ? '' : 'E   '}${opcion.texto}${accion ? `     ${accion}` : ''}`;
@@ -415,12 +484,17 @@ function avanzar(dt) {
   Object.assign(oido, { gente, piso, adentro: interiores.dentroDe });
   datosAudio.jugador = visible();
   datosAudio.camYaw = camara.yaw;
-  datosAudio.patrullas = policia.patrullas;
+  sirenas.length = 0;
+  sirenas.push(...policia.patrullas);
+  if (turno.sirena && jugador.vehiculo) sirenas.push(turno.voz);
+  for (const r of multi.lista) if (r.sirena && r.v) { r.oye ??= { retira: false }; r.oye.v = r.v; r.oye.d = r.pos.distanceTo(jugador.pos); sirenas.push(r.oye); }
+  datosAudio.patrullas = sirenas;
+  datosAudio.alarma = estado === 'jugando' ? encargos.suena : null;
   datosAudio.ambiente = estado === 'jugando' ? oido : null;
   audio.actualizar(dt, datosAudio);
   const hayOpcion = !!opcion && estado === 'jugando';
-  tactil.actualizar({ vehiculo: jugador.vehiculo, conBalon: juegos.conBalon, enMano: armas.enMano, hayOpcion, hayVehiculo: !!carro, jugandoCartas: ocupado() });
-  Object.assign(datosUI, { jugador: visible(), accion, hayOpcion, camYaw: camara.yaw, t, suelto: entrada.suelto });
+  tactil.actualizar({ vehiculo: jugador.vehiculo, conBalon: juegos.conBalon, enMano: armas.enMano, hayOpcion, hayVehiculo: !!carro, jugandoCartas: ocupado(), sirena: jugador.poli && !!jugador.vehiculo?.partes.coctelera, sirenaOn: turno.sirena });
+  Object.assign(datosUI, { jugador: visible(), accion, hayOpcion, zona: zonaDe(visible().pos.x, visible().pos.z), camYaw: camara.yaw, t, suelto: entrada.suelto });
   ui.actualizar(datosUI);
   entrada.finCuadro();
 }
@@ -486,4 +560,4 @@ calentar();
 render.setAnimationLoop(cuadro);
 
 // Solo en desarrollo: acceso desde la consola del navegador
-if (import.meta.env.DEV) window.juego = { mundo, rutina, ambiente, mandados, progreso, barrio, interiores, contactos, mangos, camara, render, calidad, tactil, acciones, puestos, tratos, audio, multi, voz, sala, pantalla, entrada, avanzar, montarse, get estado() { return estado; } };
+if (import.meta.env.DEV) window.juego = { mundo, rutina, ambiente, mandados, progreso, barrio, interiores, contactos, mangos, camara, render, calidad, tactil, acciones, puestos, tratos, audio, multi, voz, sala, vestibulo, cartel, turno, carcel, movidas, pantalla, entrada, avanzar, montarse, get estado() { return estado; } };

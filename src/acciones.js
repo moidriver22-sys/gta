@@ -14,7 +14,9 @@ export class Acciones {
     const b = mundo.bolsillo, cavas = () => fiestas.filter((f) => f.vende).flatMap((f) => f.cavas);
     /** [id, texto, detalle, hacer] */
     this.lista = [
-      ['encargo', 'Rob & Run', () => (mundo.encargos.actual ? 'dejar' : 'aceptar'), tecla('KeyG')],
+      ['golpes', 'Rob & Run', () => (mundo.encargos.actual ? 'en marcha' : 'golpes'), () => mundo.movidas.abrir('golpes', mundo)],
+      ['cartel', 'Cártel', () => mundo.cartel.mio?.t ?? '', () => mundo.movidas.abrir('cartel', mundo)],
+      ['guardia', 'Policía', () => (mundo.turno.activo ? 'de guardia' : 'turno'), () => mundo.movidas.abrir('guardia', mundo)],
       ['puesto', 'Trabajar', () => 'puestos', () => this._ir(puestos, puestos.lista.filter((p) => p.abierto).map((p) => p.frente), 'Un puesto abierto', /Trabajar/, 'A esta hora no hay puestos abiertos')],
       ['mandado', 'Mandado', () => (mandados.actual ? 'en curso' : 'vecinos'), () => this._ir(mandados, mandados.sitios(), mandados.actual ? mandados.actual.meta.nombre : 'Un vecino con un mandado', /Ayudar|Entregarle|Darle/, 'Nadie necesita nada ahorita')],
       ['carrera', 'Hacer carrera', () => (mandados.viaje ? 'llevando' : 'mototaxi'), () => this._guiar(mandados.esperan(), mandados.viaje ? 'Donde se baja' : 'Un pasajero')],

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { Personaje, PIELES, ponerArmas, ponerTrago } from './characters.js';
+import { persona } from './characters.js';
+import { COLORES_CARTEL } from './cartel.js';
+import { bolsoEspalda } from './robrun.js';
+import { titilar } from './police.js';
 import { CATALOGO, Vehiculo, liberar } from './vehicles.js';
 import { clamp, damp, dampAngulo, texturaCanvas } from './utils.js';
 import { detras } from './vista.js';
@@ -13,6 +16,8 @@ const suma = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.codePointAt(
 /** Los del mismo combo llevan el mismo color. */
 export const colorCombo = (c) => COLORES[suma(c.toLowerCase()) % COLORES.length];
 export const mismoCombo = (a, b) => !!a && a.toLowerCase() === b.toLowerCase();
+
+export const canalDe = ({ poli, cartel, combo }) => (poli ? 'guardia' : cartel ? `cartel ${cartel.id}` : combo ?? '');
 
 let matMicro = null;
 /** El micrófono que sale sobre la cabeza del que está hablando. */
@@ -62,11 +67,11 @@ export class Remoto {
     this.intentos = 0;
     this.visto = false; // ya mandó dónde está
     this.ausente = this.callado = false;
-    const s = suma(id);
-    this.pj = new Personaje({ piel: PIELES[s % PIELES.length], camisa: 0xf0e6d0, pantalon: [0x2f3b52, 0x4a4238, 0x23262b][(s >> 3) % 3], gorra: [0x222222, 0x2f7f8a, 0xe0ad3c][(s >> 5) % 3], cadena: !!(s & 64), franja: [0x2f7f8a, 0x3b4f8a, 0x6f9a4c, 0xe8752e][(s >> 7) % 4], zapatos: 0xf4f3ee });
-    ponerArmas(this.pj);
-    this.pj.trago = ponerTrago(this.pj);
-    this.pj.trago.visible = false;
+    Object.assign(this, { genero: 'h', poli: false, cartel: null, golpe: null, sirena: false, preso: false, estrellas: 0, fichada: 0, ultimoGolpe: -1 }); // su ficha, ver multiplayer.js
+    this.semilla = suma(id);
+    this.pj = persona(this.genero, false, this.semilla);
+    this.bolso = bolsoEspalda();
+    this.pj.torso.add(this.bolso);
     this.pj.grupo.visible = false;
     escena.add(this.pj.grupo);
     this.micro = micro();
@@ -82,12 +87,37 @@ export class Remoto {
   get adentro() { return !!(this.f & F.adentro); }
   get modo() { return this.f & F.banda ? 'banda' : 'cerca'; }
 
+  /** Con quién comparte el canal de voz de Banda: la guardia, su cártel o su combo. */
+  get grupo() { return canalDe(this); }
+
   presentar(nombre, combo, desde) {
     this.desde = desde;
-    if (this.nombre === nombre && this.combo === combo) return;
     this.nombre = nombre;
     this.combo = combo;
-    this.marca.color = colorCombo(combo);
+    this._rotular();
+  }
+
+  /** Llegó su ficha, ya revisada. */
+  fichar(f, ahora) {
+    if (f.genero !== this.genero || f.poli !== this.poli) {
+      const antes = this.pj, pj = this.pj = persona(f.genero, f.poli, this.semilla);
+      pj.torso.add(this.bolso);
+      pj.grupo.visible = false;
+      if (this.v) { this.v.bajar(); this.v.sentar(pj); } else { this.escena.remove(antes.grupo); this.escena.add(pj.grupo); }
+      liberar(antes.grupo);
+    }
+    if (this.sirena && !f.sirena && this.v?.partes.coctelera) titilar(this.v, 0, false);
+    Object.assign(this, f, { fichada: ahora });
+    if (f.golpe?.[1] === 2) this.ultimoGolpe = f.golpe[0];
+    this.bolso.visible = f.golpe?.[1] === 2;
+    this._rotular();
+  }
+
+  _rotular() {
+    const { cartel: c, poli } = this, nombre = poli ? `${this.nombre} · POLI` : c ? `[${c.t}] ${this.nombre}` : this.nombre, color = poli ? '#7fb2ff' : c ? COLORES_CARTEL[c.k] : colorCombo(this.combo ?? '');
+    if (this.rotulo === nombre + color) return;
+    this.rotulo = nombre + color;
+    this.marca.color = this.tono = color;
     const m = this.nombreS.material;
     m.map?.dispose();
     m.map = texturaCanvas(320, 64, (g) => {
@@ -147,6 +177,7 @@ export class Remoto {
   quitar() {
     this._desmontar();
     this.escena.remove(this.pj.grupo, this.micro, this.nombreS);
+    this.bolso.removeFromParent();
     liberar(this.pj.grupo);
     this.nombreS.material.map?.dispose();
     this.nombreS.material.dispose();
@@ -176,6 +207,7 @@ export class Remoto {
         for (const [m, r] of v.partes.ruedas) m.rotation.x += (v.adelante() / r) * dt;
         for (const g of v.partes.giros) g.rotation.y = v.giro * 0.4;
         v.colocar();
+        if (this.sirena && v.partes.coctelera) titilar(v, this.tSirena = (this.tSirena ?? 0) + dt, true);
         if (v.esMoto) this.pj.montar(dt, 0.18, v.modelo === 'bici' ? (this.pedal = (this.pedal ?? 0) + vel * 1.6 * dt) : null);
       }
     } else {

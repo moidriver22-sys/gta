@@ -3,7 +3,7 @@ import { NODOS, ANGOSTOS, REDUCTORES, superficieEn } from './map.js';
 import { vecino, oficial, CAMISAS } from './characters.js';
 
 const CARRIL = 2.5;
-const COMUNES = ['aveo', 'bera', 'corolla', 'ek', 'aveo', 'klr', 'corolla'];
+const COMUNES = ['aveo', 'pickup', 'corolla', 'bera', 'buseta', 'ek', 'aveo', 'reparto', 'klr', 'corolla', 'pickup'];
 const ESQUINAS = Object.values(NODOS).filter((n) => n.vecinos.some((v) => !ANGOSTOS.has(n.id + v)));
 
 /** Dirección hacia un punto: escribe gas/giro en el vehículo. Compartida por tráfico y policía. */
@@ -37,7 +37,7 @@ export class Trafico {
       const [x, z, rumbo] = this._carril(a, b, r.entre(0.35, 0.65));
       if (Math.hypot(x - lejosDe.x, z - lejosDe.z) < min || !this.vehiculos.libre(x, z, 7)) continue;
       const v = this.vehiculos.crear(modelo, x, z, rumbo, Math.floor(r() * 4)), bici = modelo === 'bici';
-      const ley = modelo === 'patrulla' || modelo === 'motopoli';
+      const ley = modelo.startsWith('patrull') || modelo === 'motopoli';
       v.conductor = ley ? 'policia' : 'npc';
       if (v.esMoto) v.sentar(ley ? oficial(r, true) : vecino(r, { casco: r.si(0.4) ? r.de(CAMISAS) : null, falda: false }));
       const t = {

@@ -313,7 +313,7 @@ export function motoAlta(col, trail) {
 }
 
 // ───────────────────────── Carros ─────────────────────────
-function armarCarro({ eje, r, via, rin, brazos, color, carroceria, luces }) {
+export function armarCarro({ eje, r, via, rin, brazos, color, carroceria, luces }) {
   const m = new Malla(), l = new Malla(), g = new THREE.Group();
   carroceria(m);
   luces(l);
@@ -339,7 +339,7 @@ function armarCarro({ eje, r, via, rin, brazos, color, carroceria, luces }) {
 }
 
 /** Vidrios, techo abombado y parales. zb/zt = [atrás, adelante] en la base y en el techo. */
-function cabina(m, color, zb, zt, aB, aT, y0, y1, pilarB, vidrio, espejo) {
+export function cabina(m, color, zb, zt, aB, aT, y0, y1, pilarB, vidrio, espejo) {
   m.hexa([zb[0], zb[1], aB], [zt[0], zt[1], aT], y0, y1, vidrio);
   const c = (z, k) => [z, [[aT * k + 0.012, y1 - 0.035], [aT * k + 0.02, y1 + 0.005], [aT * k * 0.72, y1 + 0.045 * k], [0, y1 + 0.06 * k]]];
   m.loft([c(zt[0] - 0.09, 0.95), c(zt[0] + 0.12, 1), c((zt[0] + zt[1]) / 2, 1.02), c(zt[1] - 0.12, 1), c(zt[1] + 0.06, 0.95)], color);
@@ -459,7 +459,7 @@ export function carroCorolla(col, { vidrio = VIDRIO, rin = 0xd5d8da, extra } = {
 }
 
 // ───────────────────────── Transporte y aseo ─────────────────────────
-const cartel = (texto, w, h, op, x, y, z, ry = 0) => { const t = letrero(texto, w, h, op); t.position.set(x, y, z); t.rotation.y = ry; return t; };
+export const cartel = (texto, w, h, op, x, y, z, ry = 0) => { const t = letrero(texto, w, h, op); t.position.set(x, y, z); t.rotation.y = ry; return t; };
 
 /** Encava de ruta: caja larga con franjas, ventanas corridas y letrero. */
 export function autobus(col) {

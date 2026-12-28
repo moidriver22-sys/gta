@@ -124,10 +124,10 @@ export class Voz {
     r.flujo = r.manda = null;
   }
 
-  /** A quién le llega: en "banda", al combo; en "cerca", a quien esté al alcance. A los demás no se les manda nada. */
+  /** A quién le llega: en "banda", al cártel (o al combo, o a los que están de guardia); en "cerca", a quien esté al alcance. A los demás no se les manda nada. */
   _repartir(r, d, miCombo) {
     if (!r.tx?.sender || !r.directo) return;
-    const quiere = this.listo && (this.modo === 'banda' ? mismoCombo(r.combo, miCombo) : d < (r.manda ? ALCANCE + 6 : ALCANCE)) ? this.pista : null;
+    const quiere = this.listo && (this.modo === 'banda' ? mismoCombo(r.grupo, miCombo) : d < (r.manda ? ALCANCE + 6 : ALCANCE)) ? this.pista : null;
     if (r.manda === quiere) return;
     r.manda = quiere;
     r.tx.sender.replaceTrack(quiere).catch(() => { r.manda = undefined; });
@@ -146,7 +146,7 @@ export class Voz {
       fuente.connect(vol).connect(pan).connect(A.voces);
       r.voz = { fuente, vol, pan };
     }
-    const banda = r.modo === 'banda', g = r.callado || (banda && !mismoCombo(r.combo, miCombo)) ? 0 : banda ? 1 : clamp(1 - (d - CERCA) / (ALCANCE - CERCA), 0, 1) ** 2;
+    const banda = r.modo === 'banda', g = r.callado || (banda && !mismoCombo(r.grupo, miCombo)) ? 0 : banda ? 1 : clamp(1 - (d - CERCA) / (ALCANCE - CERCA), 0, 1) ** 2;
     A._ir(r.voz.vol.gain, g, 0.1);
     A._ubicar(r.voz.pan, banda || d < 1.5 ? J : r.pos); // la banda se oye al centro, como por radio
     return g;
@@ -180,8 +180,8 @@ export class Voz {
     let alguien = h || (this.forma === 'mantener' && this.transmite);
     for (const r of red.lista) {
       const d = r.visto ? Math.hypot(r.pos.x - J.x, r.pos.z - J.z) : Infinity;
-      this._repartir(r, d, red.yo.combo);
-      r.oigo = this._oir(r, d, J, red.yo.combo);
+      this._repartir(r, d, red.grupo);
+      r.oigo = this._oir(r, d, J, red.grupo);
       if (r.hablando && r.oigo > 0.15) alguien = true;
     }
     this.hablando = h;

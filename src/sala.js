@@ -1,5 +1,6 @@
 import { codigoValido, limpio, MAXIMO } from './multiplayer.js';
 import { recordar } from './calidad.js';
+import { generoGuardado } from './player.js';
 
 const MICRO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="tacha" d="M4 4l16 16"/></svg>';
 const guardado = (k) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
@@ -7,8 +8,9 @@ const guardado = (k) => { try { return localStorage.getItem(k) ?? ''; } catch { 
 /** Lo que se ve de la sala: el panel "Jugar con amigos" de la portada y los botones de voz durante el juego. */
 export class Sala {
   /** raiz: #ui · portada: donde va el panel · red: Multijugador · voz: Voz */
-  constructor(raiz, portada, opciones, red, voz, avisar) {
-    Object.assign(this, { red, voz, avisar });
+  constructor(raiz, portada, opciones, red, voz, avisar, vestibulo, alPersonaje) {
+    Object.assign(this, { red, voz, avisar, vestibulo, alPersonaje });
+    this.visible = guardado('santacruz.visible') !== 'no'; // si mi sala sale en la lista
     this.memo = {};
     // ── Botón de la portada
     const abre = this.abre = document.createElement('button');
@@ -24,18 +26,21 @@ export class Sala {
     p.setAttribute('aria-label', 'Jugar con amigos');
     p.innerHTML = `<div class="caja">
       <header><h2>Jugar con amigos</h2><button type="button" data-h="cerrar">Cerrar</button></header>
-      <form class="fuera">
+      <div class="fuera">
+      <form>
+        <div class="par personaje" role="group" aria-label="Personaje"><button type="button" data-genero="h">Hombre</button><button type="button" data-genero="m">Mujer</button></div>
         <label>Tu nombre<input name="nombre" maxlength="14" autocomplete="off" enterkeyhint="next" placeholder="Vecino"></label>
         <label>Tu combo o banda<input name="combo" maxlength="14" autocomplete="off" enterkeyhint="next"></label>
         <label>Código de la sala<input name="codigo" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Si te invitaron"></label>
-        <div class="fila"><button type="submit" class="fuerte">Entrar</button><button type="button" data-h="crear">Crear una sala</button></div>
+        <div class="fila"><button type="submit" class="fuerte">Entrar</button><button type="button" data-h="crear">Crear una sala</button><button type="button" data-h="lista" class="lista"></button></div>
         <p class="error" role="alert"></p>
-        <p class="chica">Hasta ${MAXIMO} personas. Las posiciones y la voz van directo entre los aparatos: comparte el código solo con gente que conozcas.</p>
+        <p class="chica">Hasta ${MAXIMO} personas. Una sala «en la lista» la ve cualquiera que abra el juego; las demás, solo quien tenga el código. Las posiciones y la voz van directo entre los aparatos: juega solo con gente en la que confíes.</p>
       </form>
+      <div class="activas"><p>Salas activas</p><ul class="gente"></ul><p class="chica"></p></div></div>
       <div class="dentro">
         <div>
           <p>Código de la sala</p><p class="codigo"></p>
-          <div class="fila"><button type="button" class="fuerte" data-h="invitar">Invitar</button><button type="button" data-h="salir">Salir de la sala</button></div>
+          <div class="fila"><button type="button" class="fuerte" data-h="invitar">Invitar</button><button type="button" data-h="salir">Salir de la sala</button><button type="button" data-h="lista" class="lista"></button></div>
           <ul class="gente"></ul>
         </div>
         <div>
@@ -47,7 +52,8 @@ export class Sala {
       </div></div>`;
     portada.append(p);
     const q = (s) => p.querySelector(s), f = this.f = q('form').elements;
-    this.e = { fuera: q('.fuera'), dentro: q('.dentro'), codigo: q('.codigo'), gente: q('.gente'), micro: q('[data-h=micro]'), explica: q('.explica'), error: q('.error') };
+    this.e = { fuera: q('.fuera'), dentro: q('.dentro'), codigo: q('.codigo'), gente: q('.dentro .gente'), micro: q('[data-h=micro]'), explica: q('.explica'), error: q('.error'), activas: q('.activas ul'), nota: q('.activas .chica') };
+    for (const b of p.querySelectorAll('[data-genero]')) b.setAttribute('aria-pressed', b.dataset.genero === generoGuardado());
     f.nombre.value = limpio(guardado('santacruz.nombre'));
     f.combo.value = limpio(guardado('santacruz.combo')) || 'Santa Cruz';
     p.addEventListener('click', (e) => { e.stopPropagation(); this._clic(e.target.closest('button')); });
@@ -83,7 +89,28 @@ export class Sala {
     this.refrescar();
   }
 
-  ver(si) { this.panel.classList.toggle('visible', si); this.e.error.textContent = ''; }
+  ver(si) { this.panel.classList.toggle('visible', si); this.e.error.textContent = ''; this._mirar(); }
+
+  /** La lista de salas se escucha solo mientras se está viendo. */
+  _mirar() {
+    if (this.panel.classList.contains('visible') && this.red.estado === 'fuera') this.vestibulo.mirar((l) => this._activas(l)); else this.vestibulo.dejar();
+  }
+
+  _activas(salas) {
+    const { activas, nota } = this.e;
+    nota.textContent = !salas ? 'Buscando salas…' : salas.length ? 'Toca una para entrar' : 'Ahora mismo no hay ninguna. Crea la tuya y aparece aquí';
+    activas.replaceChildren(...(salas ?? []).map((s) => {
+      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('b'), n = document.createElement('small');
+      b.type = 'button';
+      b.dataset.sala = s.codigo;
+      b.disabled = s.n >= MAXIMO;
+      t.textContent = `${s.nombre} · ${s.n}/${MAXIMO}`;
+      n.textContent = [s.codigo, s.zona, s.n >= MAXIMO ? 'llena' : s.golpe ? 'golpe en curso' : ''].filter(Boolean).join(' · ');
+      b.append(t, n);
+      li.append(b);
+      return li;
+    }));
+  }
 
   /** El botón (o la Y): prende el micrófono, y en "Abierto" lo silencia o lo vuelve a abrir. */
   tocarMicro() {
@@ -95,7 +122,10 @@ export class Sala {
   _clic(b) {
     if (!b || b.type === 'submit') return;
     const { red, voz } = this, h = b.dataset.h;
-    if (b.dataset.modo) voz.poner('modo', b.dataset.modo);
+    if (b.dataset.genero) this.alPersonaje(b.dataset.genero);
+    else if (b.dataset.sala) { this.f.codigo.value = b.dataset.sala; this._entrar(true); }
+    else if (h === 'lista') { this.visible = !this.visible; recordar('santacruz.visible', this.visible ? 'si' : 'no'); this.refrescar(); }
+    else if (b.dataset.modo) voz.poner('modo', b.dataset.modo);
     else if (b.dataset.forma) voz.poner('forma', b.dataset.forma);
     else if (b.dataset.id) { const r = red.remotos.get(b.dataset.id); if (r) { r.callado = !r.callado; this.refrescar(); } }
     else if (h === 'cerrar') { this.ver(false); if (red.dentro) this.panel.parentElement.querySelector('button').click(); }
@@ -135,16 +165,18 @@ export class Sala {
   /** Cambió algo de la sala o de la voz. */
   refrescar() {
     const { red, voz, e, h } = this, d = red.dentro;
+    this._mirar();
+    for (const b of this.panel.querySelectorAll('.lista')) { b.textContent = `En la lista: ${this.visible ? 'sí' : 'no'}`; b.setAttribute('aria-pressed', this.visible); }
     e.fuera.hidden = d;
     e.dentro.hidden = !d;
-    for (const b of e.fuera.querySelectorAll('button')) b.disabled = red.estado === 'entrando';
+    for (const b of e.fuera.querySelectorAll('button:not([data-sala])')) b.disabled = red.estado === 'entrando';
     e.fuera.querySelector('.fuerte').textContent = red.estado === 'entrando' ? 'Entrando…' : 'Entrar';
     this.abre.textContent = d ? `Sala ${red.sala} · ${red.lista.length + 1}` : 'Jugar con amigos';
     this.hud.classList.toggle('visible', d);
     this.hud.classList.toggle('cortada', red.estado === 'cortado');
     if (d) {
       e.codigo.textContent = red.sala;
-      const fila = (texto, combo, nota, r) => {
+      const quien = (r) => (r.poli ? 'de guardia' : r.cartel ? `${r.cartel.n} [${r.cartel.t}]` : r.combo), fila = (texto, combo, nota, r) => {
         const li = document.createElement('li'), t = document.createElement('span'), s = document.createElement('small');
         t.textContent = texto;
         s.textContent = [combo, nota].filter(Boolean).join(' · ');
@@ -152,13 +184,13 @@ export class Sala {
         if (r) { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = r.id; b.textContent = r.callado ? 'Oír' : 'Callar'; li.append(b); }
         return li;
       };
-      e.gente.replaceChildren(fila(`${red.yo.nombre} (tú)`, red.yo.combo, red.estado === 'cortado' ? 'reconectando' : ''), ...red.lista.map((r) => fila(r.nombre, r.combo, r.directo ? '' : 'conectando, todavía sin voz', r)));
+      e.gente.replaceChildren(fila(`${red.yo.nombre} (tú)`, red.yo.combo, red.estado === 'cortado' ? 'reconectando' : ''), ...red.lista.map((r) => fila(r.nombre, quien(r), r.directo ? '' : 'conectando, todavía sin voz', r)));
     }
     this.panel.querySelector('[data-h=cerrar]').textContent = d ? 'Jugar' : 'Cerrar';
     e.micro.textContent = { apagado: 'Prender el micrófono', pidiendo: 'Esperando el permiso…', listo: 'Apagar el micrófono' }[voz.estado];
     for (const b of this.panel.querySelectorAll('[data-modo]')) b.setAttribute('aria-pressed', b.dataset.modo === voz.modo);
     for (const b of this.panel.querySelectorAll('[data-forma]')) b.setAttribute('aria-pressed', b.dataset.forma === voz.forma);
-    e.explica.textContent = `${voz.modo === 'cerca' ? 'Te oye quien esté cerca en el barrio.' : 'Te oye solo tu combo, a cualquier distancia.'} ${voz.forma === 'mantener' ? 'Hablas mientras aprietas el botón.' : 'Hablas sin apretar nada; el botón te silencia.'}`;
+    e.explica.textContent = `${voz.modo === 'cerca' ? 'Te oye quien esté cerca en el barrio.' : 'Te oye solo tu cártel (o tu combo, o los de guardia), a cualquier distancia.'} ${voz.forma === 'mantener' ? 'Hablas mientras aprietas el botón.' : 'Hablas sin apretar nada; el botón te silencia.'}`;
     h.modo.lastChild.textContent = voz.modo === 'cerca' ? 'Cerca' : 'Banda';
     h.forma.lastChild.textContent = voz.forma === 'mantener' ? 'Mantener' : 'Abierto';
     h.sala.textContent = red.sala ?? '';

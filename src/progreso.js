@@ -51,10 +51,10 @@ export class Progreso {
   castigo(como, estrellas, tratos) {
     const b = this.b, L = [], h = como === 'preso' ? 2 + estrellas : 2;
     this.caza = null;
-    const cuesta = Math.min(b.plata, como === 'preso' ? Math.round(8 + b.plata * (0.1 + 0.06 * estrellas)) : Math.round(6 + b.plata * 0.08));
+    const cuesta = como === 'preso' ? 0 : Math.min(b.plata, Math.round(6 + b.plata * 0.08)); // al preso le toca la fianza, ver carcel.js
     b.plata -= cuesta;
     this.cuentas.perdido += cuesta;
-    if (cuesta) L.push(`${como === 'preso' ? 'Multa' : 'Ambulatorio'}: -$${cuesta}`);
+    if (cuesta) L.push(`Ambulatorio: -$${cuesta}`);
     if (como === 'preso') {
       this.cuentas.preso++;
       if (this.armas.tiene) L.push(`Te quitaron la Glock y ${this.armas.balas + this.armas.reserva} balas`);
@@ -66,7 +66,7 @@ export class Progreso {
       const pierde = Math.min(this.respeto, 2 + estrellas * 2);
       if (pierde >= 1) { L.push(`Respeto -${Math.round(pierde)}`); this.respeto -= pierde; }
     } else { this.armas.guardar(); tratos.trato = null; }
-    if (this.encargos.actual) L.push('Perdiste el encargo');
+    if (this.encargos.actual) L.push(this.encargos.conBotin ? `Perdiste el botín: $${this.encargos.actual.paga}` : 'Perdiste el golpe');
     L.push(`Pasaron ${h} horas`);
     this.ciclo.hora = (this.ciclo.hora + h) % 24;
     this.guardar();
