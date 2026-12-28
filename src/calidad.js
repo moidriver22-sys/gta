@@ -74,7 +74,7 @@ export class Calidad {
     npcs.ver = N.verGente;
     this.s.audio.ligero = this.s.ambiente.ligero = this.s.efectos.ligero = nivel === 'movil';
     npcs.salto = N.salto;
-    vehiculos.ver = N.verCarros;
+    vehiculos.ver = this.s.multi.ver = N.verCarros;
     trafico.limitar(N.trafico, jugador.pos);
     barrio.limitar(N.rutas, this.s);
     this.s.policia.rondas = nivel === 'movil' ? 1 : 2;

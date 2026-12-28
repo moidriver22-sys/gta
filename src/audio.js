@@ -18,13 +18,17 @@ export class Audio {
     this.ligero = false; // en el teléfono, menos voces a la vez
     this.salidas = [];
     this.nSal = 0;
+    this.ajenos = []; // vehículos de otros jugadores: también se oyen
+    this.enSala = false; // con gente en la sala, la pausa no corta las voces
+    this.pausado = this.charla = false;
+    this.sesion = 'playback';
   }
 
   /** Llamar desde un gesto del usuario (los navegadores lo exigen). */
   iniciar(fiestas) {
     if (this.ctx) return this.ctx.resume();
     // En iPhone: que suene aunque esté activado el modo silencio, como cualquier juego
-    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    this.usarMicro(this.sesion !== 'playback');
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return undefined;
     const c = this.ctx = new AC();
@@ -32,6 +36,8 @@ export class Audio {
     this.maestro.gain.value = 0.75;
     const comp = c.createDynamicsCompressor();
     this.maestro.connect(comp).connect(c.destination);
+    this.voces = this._gan(1.25); // los demás jugadores: aparte, para poder bajar el juego sin bajarlos a ellos
+    this.voces.connect(c.destination);
 
     // Todo lo de la calle pasa por aquí: dentro de una casa se oye apagado, como detrás de la pared
     this.afuera = this._gan(1);
@@ -216,11 +222,32 @@ export class Audio {
 
   silenciar() {
     this.mudo = !this.mudo;
-    if (this.ctx) this.maestro.gain.setTargetAtTime(this.mudo ? 0 : 0.75, this.ctx.currentTime, 0.03);
+    this._nivel();
     return this.mudo;
   }
 
-  pausar(si) { if (this.ctx) { if (si) { [...this.rumbas, ...this.corneticas].forEach((r) => r.pausar()); speechSynthesis?.cancel(); this.ctx.suspend(); } else this.ctx.resume(); } }
+  /** Volumen general: baja mientras alguien habla, para que se entienda y la música no se cuele por el micrófono. */
+  _nivel(k = 0.03) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.maestro.gain.setTargetAtTime(this.mudo || this.pausado ? 0 : this.charla ? 0.34 : 0.75, t, k);
+    this.voces.gain.setTargetAtTime(this.mudo ? 0 : 1.25, t, 0.03);
+  }
+
+  charlar(si) { if (this.charla !== si) { this.charla = si; this._nivel(si ? 0.08 : 0.4); } }
+
+  /** iPhone: con el micrófono prendido el sonido tiene que ir en modo llamada; si no, Safari no deja grabar. */
+  usarMicro(si) { this.sesion = si ? 'play-and-record' : 'playback'; if (navigator.audioSession) try { navigator.audioSession.type = this.sesion; } catch { /* Safari viejo */ } }
+
+  pausar(si) {
+    this.pausado = si;
+    if (!this.ctx) return;
+    this._nivel();
+    if (!si) { this.ctx.resume(); return; }
+    [...this.rumbas, ...this.corneticas].forEach((r) => r.pausar());
+    window.speechSynthesis?.cancel();
+    if (!this.enSala) this.ctx.suspend();
+  }
 
   // ───────── Efectos sueltos ─────────
   _golpeRuido(dest, t, dur, vol, tipo, frec) {
@@ -406,7 +433,7 @@ export class Audio {
   actualizar(dt, { jugador, camYaw, vehiculos, patrullas, ambiente }) {
     this.reloj += dt;
     const c = this.ctx;
-    if (!c || c.state !== 'running') return;
+    if (!c || c.state !== 'running' || this.pausado) return;
     // Los volúmenes ya entran suaves: ajustarlos 30 veces por segundo (20 en el teléfono) suena igual que en cada cuadro
     if ((this.pend += dt) < (this.ligero ? 0.048 : 0.031)) return;
     dt = this.pend;
@@ -440,7 +467,7 @@ export class Audio {
   /** Los dos vehículos ajenos más cercanos también se oyen; cada voz se queda con el suyo mientras siga cerca. */
   _vecinos(vehiculos, J) {
     const dist = (v) => Math.hypot(v.pos.x - J.x, v.pos.z - J.z);
-    const lista = vehiculos.lista.filter((v) => (v.conductor === 'npc' || v.conductor === 'policia') && dist(v) < 45).sort((a, b) => dist(a) - dist(b)).slice(0, 2);
+    const lista = (this.ajenos.length ? [...vehiculos.lista, ...this.ajenos] : vehiculos.lista).filter((v) => (v.conductor === 'npc' || v.conductor === 'policia') && dist(v) < 45).sort((a, b) => dist(a) - dist(b)).slice(0, 2);
     for (const voz of this.vecinos) if (!lista.includes(voz.v)) voz.v = null;
     for (const v of lista) {
       if (this.vecinos.some((voz) => voz.v === v)) continue;

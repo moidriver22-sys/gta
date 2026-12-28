@@ -185,7 +185,8 @@ const ENDURO = 0.55; // las motos altas (KLR, DR) pierden solo una parte en la t
 export class Vehiculo {
   constructor(modelo, x, z, rumbo = 0, variante = 0) {
     const e = CATALOGO[modelo];
-    const v = e.variantes[variante % e.variantes.length];
+    this.variante = variante % e.variantes.length;
+    const v = e.variantes[this.variante];
     this.id = ++serie;
     this.modelo = modelo;
     this.esp = e;

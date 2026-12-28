@@ -12,6 +12,7 @@
     "verificar": "node scripts/publicar.mjs --verificar"
   },
   "dependencies": {
+    "@supabase/realtime-js": "^2.121.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

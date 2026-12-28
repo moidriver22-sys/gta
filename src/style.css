@@ -360,3 +360,72 @@ button { touch-action: none; }
 .con-tactil .respeto i { width: 40px; }
 @media (max-height: 520px) { .resumen { margin-top: 8px; gap: 4px 16px; } .resumen dt { font-size: 15px; } .resumen dd { font-size: 12px; } .balance { top: 16%; } .balance.visible ~ .avisos { top: 50%; } }
 @media (orientation: portrait) { .con-tactil .bolso { left: auto; right: 10px; top: calc(104px + env(safe-area-inset-top)); transform: none; flex-direction: column; align-items: flex-end; gap: 3px; } }
+
+/* ───────── Sala y chat de voz ───────── */
+.voz { position: absolute; right: 24px; bottom: 176px; display: none; grid-template-columns: repeat(3, auto); gap: 6px; align-items: end; justify-content: end; }
+.voz.visible { display: grid; }
+.voz p { grid-column: 1 / -1; justify-self: end; display: flex; gap: 8px; max-width: 230px; font-size: 13px; line-height: 1.3; text-shadow: 0 1px 3px var(--tinta), 0 0 2px var(--tinta); }
+.voz p b { color: var(--sol); letter-spacing: 0.06em; }
+.voz p span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voz.oye p span { font-weight: 700; color: #6fe0b4; }
+.voz.cortada p span { color: #ff9d86; }
+.voz button { font: inherit; line-height: 1.15; color: var(--crema); background: var(--panel); border: 2px solid transparent; border-radius: 10px; min-width: 68px; height: 48px; padding: 0 8px; display: grid; place-content: center; justify-items: center; gap: 2px; pointer-events: auto; cursor: pointer; }
+.voz button b { font-size: 13px; }
+.voz small { font-size: 11px; white-space: nowrap; }
+.voz kbd { font-size: 10px; min-width: 16px; padding: 0 4px; }
+.voz .micro { width: 64px; min-width: 0; height: 64px; padding: 0; border-radius: 50%; border-color: rgb(255 243 218 / 0.35); position: relative; }
+.voz .micro kbd { position: absolute; right: -2px; top: -2px; }
+.voz svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.voz .tacha { display: none; }
+.voz .apagado .tacha, .voz .mudo .tacha { display: inline; stroke: #ff9d86; }
+.voz .on { background: #1c6f5b; border-color: #6fe0b4; }
+.voz .hablando { box-shadow: 0 0 0 5px rgb(111 224 180 / 0.45); }
+.voz .pidiendo { opacity: 0.7; }
+.con-tactil .voz { right: calc(10px + env(safe-area-inset-right)); top: calc(76px + env(safe-area-inset-top)); bottom: auto; }
+.con-tactil .voz p { font-size: 12px; }
+.con-tactil .voz kbd { display: none; }
+.con-tactil .calor:has(.escondite.visible) ~ .voz { top: calc(100px + env(safe-area-inset-top)); }
+@media (orientation: portrait) { .con-tactil .voz, .con-tactil .calor:has(.escondite.visible) ~ .voz { top: calc(160px + env(safe-area-inset-top)); } }
+
+.portada .opciones .amigos { background: #1c6f5b; }
+.sala { position: absolute; inset: 0; display: none; place-items: center; padding: 10px calc(12px + env(safe-area-inset-right)) 10px calc(12px + env(safe-area-inset-left)); background: rgb(27 21 18 / 0.7); cursor: default; text-align: left; overflow: auto; }
+.sala.visible { display: grid; }
+.sala .caja { width: min(640px, 100%); padding: 16px 20px; background: #2a201a; border-radius: 14px; }
+.sala header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.sala h2 { font-size: 22px; color: var(--sol); }
+.sala .fuera { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.sala .fuera > :not(label) { grid-column: 1 / -1; }
+.sala label { display: grid; gap: 5px; font-size: 14px; }
+.sala input { font: inherit; font-size: 17px; width: 100%; min-height: 46px; padding: 0 12px; color: var(--tinta); background: var(--crema); border: 0; border-radius: 8px; -webkit-user-select: text; user-select: text; }
+.sala input::placeholder { color: #6d5f52; }
+.sala input[name='codigo'] { text-transform: uppercase; letter-spacing: 0.08em; }
+.sala input[name='codigo']::placeholder { text-transform: none; letter-spacing: 0; }
+.sala input:focus-visible { outline: 3px solid var(--sol); }
+.portada .sala button { font-size: 16px; min-height: 44px; padding: 10px 16px; color: var(--crema); background: #4a3a30; border-radius: 8px; }
+.portada .sala button:hover { background: #5d4a3d; }
+.portada .sala button:disabled { opacity: 0.6; }
+.portada .sala .fuerte { background: var(--sol); color: var(--tinta); }
+.portada .sala [aria-pressed='true'] { background: var(--crema); color: var(--tinta); }
+.sala .fila { display: flex; flex-wrap: wrap; gap: 8px; }
+.sala .par { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sala .ancho { width: 100%; }
+.sala .chica { font-size: 13px; opacity: 0.85; }
+.sala .error { color: #ffb4a0; font-weight: 700; }
+.sala .error:empty { display: none; }
+.sala .dentro { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px 24px; }
+.sala .dentro > div { display: grid; align-content: start; gap: 6px; font-size: 14px; }
+.sala .codigo { font-size: 32px; font-weight: 700; line-height: 1; letter-spacing: 0.12em; color: var(--sol); user-select: text; -webkit-user-select: text; }
+.sala .gente { list-style: none; padding: 0; margin-top: 4px; }
+.sala .gente li { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.sala .gente span { font-weight: 700; white-space: nowrap; }
+.sala .gente small { flex: 1; min-width: 0; font-size: 12px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portada .sala .gente button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+@media (max-height: 520px) {
+  .sala .caja { padding: 10px 16px; }
+  .sala header { margin-bottom: 6px; }
+  .portada .sala button { min-height: 40px; padding: 6px 14px; font-size: 15px; }
+  .sala .codigo { font-size: 26px; }
+  .sala .gente li { min-height: 28px; }
+  .portada .sala .gente button { min-height: 28px; }
+}
+@media (orientation: portrait) and (max-width: 640px) { .sala .fuera, .sala .dentro { grid-template-columns: 1fr; } }

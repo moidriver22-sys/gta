@@ -2,6 +2,7 @@ import './style.css';
 import { RUMBAS } from './party.js';
 import { NIVELES } from './calidad.js';
 import { ESCONDITE } from './police.js';
+import { HAY_RED } from './multiplayer.js';
 import { TEXTO, vigilarVersion } from './version.js';
 
 const ESTRELLA = '<svg viewBox="0 0 24 24"><path d="M12 1.6l3.1 6.8 7.4.8-5.5 5 1.5 7.3L12 17.8l-6.5 3.7L7 14.2 1.500 9.200l7.4-.8z"/></svg>';
@@ -9,7 +10,7 @@ const CONTROLES = [
   ['A pie', [['WASD', 'caminar'], ['Shift', 'correr'], ['Espacio', 'saltar o trepar'], ['C', 'agacharse (sigilo)'], ['V', 'saludar o celebrar'], ['E', 'acción (o clic)'], ['F', 'subir a moto o carro']]],
   ['Hierro', [['Q', 'sacar o guardar'], ['Clic', 'disparar'], ['Clic der.', 'apuntar'], ['R', 'recargar']]],
   ['Manejando', [['WASD', 'acelerar y girar'], ['Espacio', 'freno de mano'], ['Shift', 'caballito (KLR / DR)'], ['H', 'corneta'], ['R', 'provocar'], ['F', 'bajarse']]],
-  ['General', [['G', 'encargo'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ['Tab', 'ocultar ayuda']]],
+  ['General', [['G', 'encargo'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ...(HAY_RED ? [['Y', 'hablar (en sala)'], ['U', 'voz: cerca o banda'], ['O', 'mantener o abierto']] : []), ['Tab', 'ocultar ayuda']]],
 ];
 /** Botones de la pantalla: [tecla, código, texto, dónde ('pie' | 'manejo' | '' en ambos), dato que muestra]. */
 const BOTONES = [

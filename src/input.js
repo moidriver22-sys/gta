@@ -11,7 +11,7 @@ export class Entrada {
     this.palanca = { x: 0, y: 0 }; // -1..1, derecha y adelante
     this.boton = [false, false, false]; // izquierdo, medio, derecho
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input')) return; // escribiendo no se juega
       if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.nuevas.add(e.code);
       this.teclas.add(e.code);

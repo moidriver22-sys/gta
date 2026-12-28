@@ -33,6 +33,10 @@ import { Progreso } from './progreso.js';
 import { Recorte } from './recorte.js';
 import { Sombras } from './sombras.js';
 import { mirarDesde } from './vista.js';
+import { HAY_RED, Multijugador } from './multiplayer.js';
+import { micro } from './remotos.js';
+import { Voz } from './voice.js';
+import { Sala } from './sala.js';
 
 const lienzo = document.getElementById('juego');
 // El suavizado va siempre: con la nitidez en 1.0 hace falta, y en la tarjeta de un teléfono cuesta mucho menos que subir la resolución
@@ -120,9 +124,34 @@ function buscarOpcion() {
 
 let estado = 'inicio'; // inicio | jugando | pausa | fin. Va antes de Pantalla: en vertical, esta pide pausa al crearse
 
+// ───────── Jugar con amigos y chat de voz ─────────
+// Sin una red configurada (ver README) no aparece nada de esto y el juego queda igual que siempre
+let sala = null;
+const avisoRed = (t, tipo) => ui.aviso(t, tipo), cambioRed = () => { audio.enSala = multi.dentro; if (!multi.dentro) { audio.charlar(false); miMicro.visible = false; } sala?.refrescar(); };
+const voz = new Voz(audio, { cambio: () => sala?.refrescar(), aviso: avisoRed });
+const multi = mundo.multi = new Multijugador(escena, { cambio: cambioRed, aviso: avisoRed, par: (r) => voz.par(r), pista: (r, p) => voz.recibir(r, p), seFue: (r) => voz.soltar(r) });
+const miMicro = micro();
+escena.add(miMicro);
+/** Siempre, también en pausa: los demás tienen que seguir viéndote y oyéndote. */
+function jugarEnRed(dt) {
+  if (!multi.dentro) return;
+  const J = visible();
+  voz.tecla = entrada.tecla('KeyY') && voz.listo;
+  if (entrada.pulsada('KeyY') && (voz.estado === 'apagado' || voz.forma === 'abierto')) sala.tocarMicro();
+  if (entrada.pulsada('KeyU')) voz.alternarModo();
+  if (entrada.pulsada('KeyO')) voz.alternarForma();
+  multi.actualizar(dt, J, ciclo, voz, estado === 'jugando');
+  audio.ajenos.length = 0;
+  for (const r of multi.lista) if (r.v && !r.adentro) audio.ajenos.push(r.v);
+  voz.actualizar(dt, J.pos, multi);
+  sala.actualizar();
+  miMicro.visible = voz.hablando && estado !== 'inicio' && !jugador.adentro;
+  if (miMicro.visible) miMicro.position.set(J.pos.x, J.pos.y + (jugador.vehiculo && !jugador.vehiculo.esMoto ? 2.3 : jugador.agachado ? 1.65 : 2.05), J.pos.z);
+}
+
 // ───────── Teléfono: calidad, controles táctiles y pantalla ─────────
 const recorte = new Recorte(escena), sombras = new Sombras(escena);
-const calidad = new Calidad({ recorte, sombras, render, camara, escena, mapa, npcs, trafico, barrio, vehiculos, fiestas, ciclo, ui, jugador, policia, audio, ambiente, efectos });
+const calidad = new Calidad({ recorte, sombras, render, camara, escena, mapa, npcs, trafico, barrio, vehiculos, fiestas, ciclo, ui, jugador, policia, audio, ambiente, efectos, multi });
 const rutina = new Rutina({ ciclo, npcs, fiestas, trafico, barrio, puestos, mandados, ui });
 const acciones = new Acciones({ entrada, mapa, contactos, mangos, interiores, juegos, fiestas, puestos, tratos, mandados }, mundo);
 const tactil = new Tactil(ui.raiz, entrada, acciones);
@@ -144,6 +173,7 @@ function rotarCalidad() {
   ponerCalidad(n);
   ui.aviso(`Calidad: ${NIVELES[n].nombre}`);
 }
+if (HAY_RED) sala = new Sala(ui.raiz, ui.el.portada, ui.el.opciones, multi, voz, avisoRed);
 ui.partida(progreso);
 pantalla.alCambiar(mostrarOpciones);
 ponerTactil(esTactil());
@@ -297,6 +327,7 @@ function juntarMarcas() {
   marcas.push(...encargos.marcas(), ...marcasContactos, ...puestos.marcas(), ...tratos.marcas(bolsillo), ...mandados.marcas());
   for (const { v } of trafico.lista) if (v.conductor === 'policia') marcas.push({ x: v.pos.x, z: v.pos.z, color: '#7fb2ff', r: 7, borde: false }); // las de ronda
   if (acciones.guia) marcas.push(acciones.marca);
+  for (const r of multi.lista) if (r.visto) marcas.push(r.marca);
   return marcas;
 }
 // Los mismos objetos en todos los cuadros: lo que se crea sesenta veces por segundo termina en tirones cuando el navegador recoge la basura
@@ -306,6 +337,7 @@ let proximaOpcion = 0;
 function avanzar(dt) {
   let accion = '', carro = null;
   if (entrada.pulsada('Tab')) ui.alternarAyuda();
+  jugarEnRed(dt);
   if (entrada.pulsada('KeyM')) ui.aviso(audio.silenciar() ? 'Sonido apagado' : 'Sonido encendido');
   if (estado !== 'pausa') {
     t += dt;
@@ -454,4 +486,4 @@ calentar();
 render.setAnimationLoop(cuadro);
 
 // Solo en desarrollo: acceso desde la consola del navegador
-if (import.meta.env.DEV) window.juego = { mundo, rutina, ambiente, mandados, progreso, barrio, interiores, contactos, mangos, camara, render, calidad, tactil, acciones, puestos, tratos, audio, pantalla, entrada, avanzar, montarse, get estado() { return estado; } };
+if (import.meta.env.DEV) window.juego = { mundo, rutina, ambiente, mandados, progreso, barrio, interiores, contactos, mangos, camara, render, calidad, tactil, acciones, puestos, tratos, audio, multi, voz, sala, pantalla, entrada, avanzar, montarse, get estado() { return estado; } };
