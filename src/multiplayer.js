@@ -5,7 +5,7 @@ import { Remoto } from './remotos.js';
  * las posiciones y la voz van directo de un aparato a otro por WebRTC. Así una sala casi no gasta mensajes:
  * el plan gratis da 100 por segundo, y seis personas mandando su posición por ahí ya se pasarían.
  */
-const URL_RED = import.meta.env.VITE_SUPABASE_URL ?? '', CLAVE_RED = import.meta.env.VITE_SUPABASE_KEY ?? ''; // la clave "publishable": está hecha para ir en la página
+const URL_RED = import.meta.env.VITE_SUPABASE_URL ?? '', CLAVE_RED = import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''; // la clave pública ("anon" o "publishable"): está hecha para ir en la página
 export const HAY_RED = !!(URL_RED && CLAVE_RED && window.RTCPeerConnection);
 
 export const MAXIMO = 6; // personas por sala: cada teléfono manda su voz a cada uno de los demás

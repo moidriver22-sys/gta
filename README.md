@@ -102,7 +102,7 @@ La portada y la pausa muestran abajo la fecha y el commit de la versión. Si el 
 Hasta 6 personas por sala, con enlace o código. Supabase Realtime solo presenta a los jugadores (sin tablas);
 las posiciones y la voz van directo entre los aparatos por WebRTC.
 
-1. Copia `.env.example` como `.env.local` y pon la dirección y la clave *publishable* del proyecto de Supabase.
+1. Copia `.env.example` como `.env` y pon la dirección y la clave pública (*anon* o *publishable*) del proyecto de Supabase.
 2. En Vercel, agrega las mismas dos variables y vuelve a publicar.
 
 Sin esas variables el juego funciona igual que siempre y no muestra nada de esto. El micrófono exige `https` (o `localhost`).
