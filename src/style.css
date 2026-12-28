@@ -287,7 +287,8 @@ button { touch-action: none; }
   .con-tactil .avisos { top: 34%; }
   .menu { grid-template-columns: repeat(3, 1fr); width: min(560px, calc(100vw - 28px)); }
   .portada h1 { font-size: 17vw; }
-  .opciones { flex-direction: column; align-items: center; }
+  .opciones { flex-flow: column nowrap; align-items: center; }
+  .nota { padding: 0 16px; }
 }
 
 /* ───────── Sospecha, discreción y plata ───────── */
@@ -497,3 +498,20 @@ button { touch-action: none; }
 }
 @media (orientation: portrait) and (max-width: 640px) { .movidas form { grid-template-columns: 1fr 96px; } .movidas form button { grid-column: 1 / -1; } }
 .con-tactil .movidas kbd { display: none; }
+
+/* ───────── Instalar como app ───────── */
+.portada .instalar { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); display: flex; align-items: center; gap: 8px; font-size: 15px; min-height: 44px; padding: 10px 14px; color: var(--crema); background: var(--panel); border-radius: 8px; }
+.portada .instalar:hover { background: #4a3a30; }
+.portada .instalar[hidden] { display: none; }
+.instalar svg, .guia svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.instalar-dice { position: absolute; top: calc(64px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); padding: 9px 13px; font-size: 14px; font-weight: 700; border-radius: 8px; background: #1c6f5b; }
+.instalar-dice:empty { display: none; }
+.guia { position: absolute; inset: 0; display: none; place-items: center; padding: 12px; background: rgb(27 21 18 / 0.7); cursor: default; text-align: left; }
+.guia.visible { display: grid; }
+.guia > div { width: min(400px, 100%); padding: 18px 20px; border-radius: 14px; background: #2a201a; }
+.guia h2 { font-size: 21px; color: var(--sol); }
+.guia ol { margin: 12px 0; padding-left: 22px; display: grid; gap: 10px; font-size: 16px; line-height: 1.35; }
+.guia li::marker { font-weight: 700; color: var(--sol); }
+.guia svg { vertical-align: -4px; }
+.guia p { margin-bottom: 14px; font-size: 14px; }
+.portada .guia button { width: 100%; font-size: 17px; min-height: 44px; padding: 10px 16px; background: var(--sol); }

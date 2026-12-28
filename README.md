@@ -83,6 +83,8 @@ La "chispa" es una sustancia inventada para el juego.
 
 En iPhone el navegador no permite pantalla completa a una página: usa Compartir > Agregar a inicio.
 
+El botón **Instalar** de la portada (`src/instalar.js`) abre el diálogo del navegador en Android y PC, y en iPhone explica los pasos. No sale si el juego ya se abrió como app. El manifest y los íconos están en `public/`. No hay *service worker*: el juego instalado también necesita internet, y siempre abre la versión publicada.
+
 - Izquierda: palanca. A fondo corre; en un vehículo dirige.
 - Deslizar en cualquier otro lado gira la cámara (también mientras se dispara).
 - Derecha: botones según lo que estés haciendo. **Acciones** abre todo lo del barrio; si algo queda lejos, lo marca en azul en el mapa.

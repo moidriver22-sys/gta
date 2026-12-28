@@ -24,6 +24,7 @@ import { Calidad, NIVELES, esMovil, esTactil, recordar } from './calidad.js';
 import { Acciones } from './acciones.js';
 import { Tactil } from './tactil.js';
 import { Pantalla } from './pantalla.js';
+import { Instalar } from './instalar.js';
 import { Puestos } from './puestos.js';
 import { Tratos } from './tratos.js';
 import { Rutina } from './rutina.js';
@@ -214,6 +215,7 @@ function rotarCalidad() {
   ponerCalidad(n);
   ui.aviso(`Calidad: ${NIVELES[n].nombre}`);
 }
+new Instalar(ui.el.portada, (t) => ui.aviso(t)); // antes que la sala, para que su panel lo tape
 if (HAY_RED) sala = new Sala(ui.raiz, ui.el.portada, ui.el.opciones, multi, voz, avisoRed, vestibulo, ponerPersonaje);
 ui.partida(progreso);
 pantalla.alCambiar(mostrarOpciones);
