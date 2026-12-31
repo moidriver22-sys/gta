@@ -1,3 +1,5 @@
+import { ARSENAL } from './arsenal.js';
+
 /** Lo que la cuadra piensa de ti. [respeto que hace falta, nombre]. Cada nivel sube 6 % lo que pagan los encargos y mandados. */
 export const NIVELES_RESPETO = [[0, 'Nuevo en la cuadra'], [15, 'Conocido'], [40, 'De confianza'], [80, 'El propio'], [140, 'Leyenda de Santa Cruz']];
 const CLAVE = 'santacruz.partida', CADA = 8; // s entre guardados
@@ -33,7 +35,7 @@ export class Progreso {
 
   /** Lleva la cuenta de la persecución y premia al que se escapa sin que lo agarren. */
   actualizar(dt, policia) {
-    const e = policia.estrellas;
+    const e = policia.conmigo ? policia.estrellas : 0;
     if (e > 0) { this.caza ??= { max: 0, t: 0 }; this.caza.t += dt; this.caza.max = Math.max(this.caza.max, e); }
     else if (this.caza) {
       const { max, t } = this.caza;
@@ -57,7 +59,7 @@ export class Progreso {
     if (cuesta) L.push(`Ambulatorio: -$${cuesta}`);
     if (como === 'preso') {
       this.cuentas.preso++;
-      if (this.armas.tiene) L.push(`Te quitaron la Glock y ${this.armas.balas + this.armas.reserva} balas`);
+      if (this.armas.tiene) L.push(`Te quitaron: ${this.armas.lista.map((k) => ARSENAL[k].nombre).join(', ')}`);
       this.armas.quitar();
       const van = [[b.chispas, 'chispa', 'chispas'], [b.paquetes, 'paquete', 'paquetes']].filter(([n]) => n).map(([n, uno, varios]) => `${n} ${n > 1 ? varios : uno}`);
       if (van.length) L.push(`Decomisado: ${van.join(' y ')}`);
@@ -80,7 +82,7 @@ export class Progreso {
   }
 
   guardar() {
-    const { b, armas: a } = this, d = { v: 1, respeto: this.respeto, cuentas: this.cuentas, hora: this.ciclo.hora, hechos: this.encargos.hechos, caida: this.juegos.mesa.cuenta, arma: a.tiene ? [a.balas, a.reserva] : null, bolso: Object.fromEntries(COSAS.map((k) => [k, b[k]])) };
+    const { b, armas: a } = this, d = { v: 1, respeto: this.respeto, cuentas: this.cuentas, hora: this.ciclo.hora, hechos: this.encargos.hechos, caida: this.juegos.mesa.cuenta, armas: Object.fromEntries(a.lista.map((k) => [k, [a.mias[k].balas, a.mias[k].reserva]])), cual: a.cual, bolso: Object.fromEntries(COSAS.map((k) => [k, b[k]])) };
     try { if (!this.cerrado) localStorage.setItem(CLAVE, JSON.stringify(d)); } catch { /* sin permiso para guardar */ }
   }
 
@@ -95,7 +97,10 @@ export class Progreso {
     for (const k in this.juegos.mesa.cuenta) this.juegos.mesa.cuenta[k] = n(d.caida?.[k]);
     this.ciclo.hora = n(d.hora, this.ciclo.hora) % 24;
     this.encargos.hechos = n(d.hechos);
-    if (Array.isArray(d.arma)) { this.armas.dar(); this.armas.balas = n(d.arma[0]); this.armas.reserva = n(d.arma[1]); }
+    // Las partidas viejas solo tenían una Glock
+    const armas = d.armas ?? (Array.isArray(d.arma) ? { glock: d.arma } : {});
+    for (const k in ARSENAL) if (Array.isArray(armas[k])) { this.armas.dar(k); Object.assign(this.armas.mias[k], { balas: Math.min(ARSENAL[k].cargador, Math.floor(n(armas[k][0]))), reserva: Math.min(999, Math.floor(n(armas[k][1]))) }); }
+    if (this.armas.mias[d.cual]) this.armas.cual = d.cual;
     this.retomada = true;
   }
 

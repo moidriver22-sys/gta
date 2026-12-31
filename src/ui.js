@@ -9,14 +9,14 @@ import { TEXTO, vigilarVersion } from './version.js';
 const ESTRELLA = '<svg viewBox="0 0 24 24"><path d="M12 1.6l3.1 6.8 7.4.8-5.5 5 1.5 7.3L12 17.8l-6.5 3.7L7 14.2 1.500 9.200l7.4-.8z"/></svg>';
 const CONTROLES = [
   ['A pie', [['WASD', 'caminar'], ['Shift', 'correr'], ['Espacio', 'saltar o trepar'], ['C', 'agacharse (sigilo)'], ['V', 'saludar o celebrar'], ['E', 'acción (o clic)'], ['F', 'subir a moto o carro']]],
-  ['Hierro', [['Q', 'sacar o guardar'], ['Clic', 'disparar'], ['Clic der.', 'apuntar'], ['R', 'recargar']]],
+  ['Hierro', [['Q', 'sacar o guardar'], ['Rueda', 'cambiar (o 4 a 8)'], ['Clic', 'disparar'], ['Clic der.', 'apuntar'], ['R', 'recargar']]],
   ['Manejando', [['WASD', 'acelerar y girar'], ['Espacio', 'freno de mano'], ['Shift', 'caballito (KLR / DR)'], ['H', 'corneta'], ['L', 'sirena (de guardia)'], ['R', 'provocar'], ['F', 'bajarse']]],
-  ['General', [['K', 'golpes, cártel y policía'], ['G', 'un golpe al azar'], ['I', 'minitecas y celular'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ...(HAY_RED ? [['J', 'cártel (en sala)'], ['Y', 'hablar (en sala)'], ['U', 'voz: cerca o banda'], ['O', 'mantener o abierto']] : []), ['Tab', 'ocultar ayuda']]],
+  ['General', [['K', 'golpes, modos y más'], ['G', 'un golpe al azar'], ['I', 'minitecas y celular'], ['N', 'mandado o pasajero'], ['B', 'trabajar en un puesto'], ['X', 'trato discreto'], ['1 2 3', 'mango, birra, chispa'], ['Z', 'soltar el ratón'], ['M', 'silenciar'], ['P', 'calidad gráfica'], ...(HAY_RED ? [['J', 'cártel (en sala)'], ['Y', 'hablar (en sala)'], ['U', 'voz: cerca o banda'], ['O', 'mantener o abierto']] : []), ['Tab', 'ocultar ayuda']]],
 ];
 /** Botones de la pantalla: [tecla, código, texto, dónde ('pie' | 'manejo' | '' en ambos), dato que muestra]. */
 const BOTONES = [
   ['F', 'KeyF', 'Bajarse', 'manejo'], ['H', 'KeyH', 'Corneta', 'manejo'], ['R', 'KeyR', 'Provocar', 'manejo', null, true],
-  ['E', 'KeyE', 'Acción', 'pie', 'accion'], ['Q', 'KeyQ', 'Glock', 'pie', 'glock'], ['K', 'KeyK', 'Movidas', '', 'encargo'],
+  ['E', 'KeyE', 'Acción', 'pie', 'accion'], ['Q', 'KeyQ', 'Arma', '', 'glock'], ['K', 'KeyK', 'Movidas', '', 'encargo'],
   ['N', 'KeyN', 'Mandado', '', 'mandado'], ['B', 'KeyB', 'Trabajar', 'pie'], ['X', 'KeyX', 'Trato', 'pie', 'paquetes'],
   ['1', 'Digit1', 'Mango', 'pie', 'mangos'], ['2', 'Digit2', 'Birra', 'pie', 'birras'], ['3', 'Digit3', 'Chispa', 'pie', 'chispas'],
   ['C', 'KeyC', 'Agachar', 'pie', 'agachado'], ['V', 'KeyV', 'Saludar', 'pie'], ['T', 'KeyT', 'Hora', ''], ['Z', 'KeyZ', 'Ratón', '', 'raton'],
@@ -211,7 +211,7 @@ export class UI {
     this._texto('resT', progreso.rango);
     this._estilo('resI', 'transform', `scaleX(${progreso.avance.toFixed(3)})`);
     const L = [[b.mangos, 'mango'], [b.birras, 'birra'], [b.chispas, 'chispa'], [b.paquetes, 'paquete']].filter(([n]) => n).map(([n, s]) => `${n} ${s}${n > 1 ? 's' : ''}`);
-    if (armas.tiene) L.push(`Glock ${armas.balas + armas.reserva}`);
+    if (armas.tiene) L.push(`${armas.esp.nombre} ${armas.balas + armas.reserva}`);
     this._texto('lleva', L.join(' · '));
     const D = tratos.discrecion;
     this._clase('discrecion', 'visible', D !== null);
@@ -222,9 +222,9 @@ export class UI {
       this._clase('discrecion', 'trato', tratos.avance > 0);
       this._estilo('disI', 'transform', `scaleX(${(tratos.avance || D).toFixed(2)})`);
     }
-    this._texto('balas', armas.enMano ? `${armas.balas} / ${armas.reserva}` : '');
+    this._texto('balas', armas.enMano ? `${armas.esp.nombre} ${armas.balas} / ${armas.reserva}` : '');
     this._clase('encargo', 'visible', !!t);
-    const firma = t ? `${t.titulo}|${t.i}` : '';
+    const firma = t ? `${t.titulo}|${t.i}|${t.pasos[t.i]}|${t.pista}` : '';
     if (t && this.memo.firma !== firma) {
       e.encT.textContent = `${t.titulo} · $${t.paga}`;
       e.encL.innerHTML = t.pasos.map((p, i) => `<li class="${i < t.i ? 'hecho' : i === t.i ? 'ahora' : ''}">${p}</li>`).join('');
@@ -232,7 +232,7 @@ export class UI {
     }
     this.memo.firma = firma;
     if (t) { this._clase('encA', 'visible', t.avance > 0); e.encA.firstChild.style.transform = `scaleX(${t.avance})`; }
-    this._clase('mira', 'visible', armas.enMano && !m);
+    this._clase('mira', 'visible', armas.enMano);
     this._clase('mira', 'fina', J.apuntando);
     this._clase('aire', 'visible', !m && J.aire < 0.98);
     this._estilo('aireI', 'transform', `scaleX(${J.aire.toFixed(2)})`);
@@ -244,7 +244,7 @@ export class UI {
     this._clase('ayuda', 'armado', armas.enMano);
     this._clase('botones', 'suelto', suelto);
     const pon = (k, texto, on, off = false) => { const q = `${k}|${texto}|${on}|${off}`; if (this.memo[`b${k}`] === q) return; this.memo[`b${k}`] = q; u[k].lastChild.textContent = texto; u[k].classList.toggle('on', on); u[k].classList.toggle('nada', off); };
-    pon('glock', armas.tiene ? `${armas.balas + armas.reserva}` : 'no tienes', armas.enMano, !armas.tiene);
+    pon('glock', armas.tiene ? armas.esp.nombre : 'no tienes', armas.enMano, !armas.tiene);
     pon('mandado', mandados.actual ? 'en curso' : mandados.viaje ? 'carrera' : 'buscar', !!(mandados.actual || mandados.viaje));
     pon('encargo', t ? 'activo' : 'golpes', !!t);
     for (const k of ['mangos', 'birras', 'chispas']) pon(k, `${b[k]}`, false, !b[k]);
@@ -252,6 +252,15 @@ export class UI {
     pon('agachado', '', J.agachado);
     pon('raton', suelto ? 'capturar' : 'soltar', suelto);
     pon('accion', '', hayOpcion, !hayOpcion);
+  }
+
+  /** La mira avisa que el tiro pegó; en rojo, que lo tumbó. */
+  acierto(cayo) {
+    const { mira } = this.el;
+    mira.classList.add('pego');
+    mira.classList.toggle('cayo', !!cayo);
+    clearTimeout(this.finAcierto);
+    this.finAcierto = setTimeout(() => mira.classList.remove('pego', 'cayo'), cayo ? 320 : 130);
   }
 
   _texto(k, v) { if (this.memo[k] !== v) { this.memo[k] = v; this.el[k].textContent = v; } }
@@ -298,17 +307,18 @@ export class UI {
     const { jugador, policia, accion, turno, carcel } = datos;
     this._extras(datos);
     this._texto('zona', datos.zona);
-    const e = this.el, n = policia.estrellas, oculto = n > 0 && !policia.visto && policia.sinVer > 0.4;
+    const e = this.el, n = policia.estrellas, mia = policia.conmigo, oculto = n > 0 && mia && !policia.visto && policia.sinVer > 0.4;
     if (this.memo.nE !== n) { this.memo.nE = n; e.estrellas.forEach((s, i) => s.classList.toggle('on', i < n)); }
     this._clase('cajaE', 'perdiendo', oculto);
-    const S = n ? 0 : policia.sospecha;
+    const S = mia ? 0 : policia.sospecha;
     this._clase('escondite', 'visible', oculto || S > 0.03);
     this._clase('escondite', 'sospecha', S > 0.03);
     this._estilo('barra', 'transform', `scaleX(${(S > 0.03 ? S : Math.min(1, policia.sinVer / ESCONDITE)).toFixed(2)})`);
     this._texto('cuerpo', turno.activo ? `DE GUARDIA ${relojTurno(turno.t)}` : carcel.activa ? 'DETENIDO EN LA ZULIA' : !n ? 'POLICARABOBO' : policia.visto ? 'EN PERSECUCIÓN - POLICARABOBO' : 'EN BÚSQUEDA - POLICARABOBO');
     this._clase('cuerpo', 'activo', n > 0 || turno.activo);
     this._texto('estado', !n ? (S <= 0.03 ? '' : policia.ojo > 0 ? 'Sospecha: te están mirando' : 'Sospecha') : policia.arresto > 0.15 ? (jugador.vehiculo ? '¡Arranca, que te bajan!' : this.segun('¡Suéltate! Dale a Espacio', '¡Suéltate! Dale a Saltar')) : oculto ? 'Escondido' : 'Te están viendo');
-    if (n && !policia.visto && !oculto) this._texto('estado', 'Te están buscando');
+    if (n && !mia) this._texto('estado', S > 0.03 ? 'Buscan a otro, y te están mirando' : 'Buscan a otro de la sala');
+    else if (n && !policia.visto && !oculto) this._texto('estado', 'Te están buscando');
     this._texto('accion', accion);
     this._clase('accion', 'visible', !!accion);
     this._clase('vida', 'visible', jugador.vida < 99.5 || n > 1);

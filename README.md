@@ -34,7 +34,12 @@ npm run dev
 | `src/ui.js`, `src/style.css` | HUD, minimapa, portada |
 | `src/textures.js` | Texturas dibujadas por código (friso, laja, bloque, asfalto, tierra, cancha…) y `aplicarTextura()` para tus fotos |
 | `src/ciclo.js` | Reloj del juego, cielo, alumbrado y faros según la hora |
-| `src/armas.js` | La Glock: sacar, apuntar, disparar, recargar y atracar |
+| `src/arsenal.js` | La tabla de armas: cadencia, daño, alcance, cargador y precio |
+| `src/armas.js`, `src/tiros.js` | Sacar, cambiar, apuntar, disparar, recargar y atracar; a quién le pega una bala |
+| `src/sonidos.js` | Fabrica una sola vez los sonidos de armas, impactos, sirenas y alarma |
+| `src/rivales.js` | Bandas de la calle y panas: patrullan, se cubren y disparan |
+| `src/pasajeros.js` | Montarse con otro de la sala y tomar el volante si queda libre |
+| `src/modos.js` | Guerra de Bandas, Convoy y Cacería |
 | `src/contactos.js` | El Catire, La Morocha y El Químico: qué vende cada uno |
 | `src/robrun.js` | Rob & Run: `GOLPES` (sitio, riesgo, paga), alarma, botín, huida y `ENTREGAS` |
 | `src/movidas.js` | Panel Movidas: golpes, cártel y policía |
@@ -61,7 +66,7 @@ npm run dev
 | WASD / Shift | caminar / correr | WASD | manejar | K / G | Movidas (golpes, cártel, policía) / un golpe al azar o dejarlo |
 | Espacio / C | saltar / agacharse | Espacio | freno de mano | T | adelantar la hora |
 | E (o clic) | acción | Shift | caballito (KLR / DR) | Z | soltar el ratón para tocar los botones |
-| Q | sacar o guardar la Glock | H / R | corneta / provocar | M | silenciar |
+| Q / rueda / 4 a 8 | sacar el arma / cambiarla | H / R | corneta / provocar | M | silenciar |
 | Clic / clic derecho / R | disparar / apuntar / recargar | F | bajarse | Tab | ocultar ayuda |
 | 1 / 2 / 3 | mango / birra / chispa | | | Esc | pausa |
 | V / F | celebrar / subir a un vehículo | | | B | guía al puesto de comida más cercano |
@@ -76,6 +81,14 @@ Espacio (o correr de frente) pasa por encima de muros bajos. Agachado te ven men
 Lo menor (una birra, un choque, el hierro en la mano, un trato) solo llena la barra de sospecha, y solo si un policía lo ve. Baja sola, más rápido si te pierden de vista. Al llenarse sale la primera estrella. Disparar, atracar, robar un vehículo o atropellar a alguien frente a un policía la da de una vez; sin policía, depende de los testigos. Ajustes al inicio de `src/police.js` (`OJOS`, `OLVIDO`, `VISTA`, `ESCONDITE`, `FUEGO`).
 
 La "chispa" es una sustancia inventada para el juego.
+
+## Modos, rivales y pasajeros
+
+Los modos se empiezan en **Movidas → Modos** (`K`, o el menú Acciones), solo o en sala; los demás se unen desde ahí mismo. Las bandas de las esquinas no hacen nada mientras no les apuntes un rato o les dispares. Solo, puedes llamar a un pana por $25 para que te cubra.
+
+Con `F` te montas con otro de la sala: motos, 1 pasajero; carros, 3; pick-up, 1 adelante y 3 en la tolva; busetas y camiones, hasta 5. Desde moto o al volante sirven las armas de una mano; de pasajero en carro, todas. Si el chofer se baja, cae o se desconecta, el primer pasajero toma el volante; si lo arrestan, se bajan todos.
+
+Entre jugadores solo hay daño si son de bandos distintos y el otro anda armado, lo busca la policía, está de guardia o ambos tienen cártel.
 
 ## En el teléfono
 
@@ -120,6 +133,8 @@ las posiciones y la voz van directo entre los aparatos por WebRTC.
 2. En Vercel, agrega las mismas dos variables y vuelve a publicar.
 
 Sin esas variables el juego funciona igual que siempre y no muestra nada de esto. El micrófono exige `https` (o `localhost`).
+
+La policía, los rivales y el modo en curso son uno solo para toda la sala. Los lleva «el mando»: el aparato que más tiempo tiene en la sala y está jugando. Los reparte 8 veces por segundo por la conexión directa, y una vez por segundo por Supabase al que no la tenga. Si pausa o se va, sigue el próximo desde el mismo punto. Las estrellas son de la sala, pero solo persiguen a quien hizo algo y a quien ande montado con esa persona. Al cambiar lo que se manda por la red hay que subir `PROTOCOLO` en `src/multiplayer.js`.
 
 La lista de salas activas sale en **Jugar con amigos**. Quien crea la sala decide con «En la lista» si la ve cualquiera que abra el juego o si solo se entra con el código.
 

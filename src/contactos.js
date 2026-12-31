@@ -1,4 +1,5 @@
 import { vecino } from './characters.js';
+import { ARSENAL, ORDEN } from './arsenal.js';
 import { letrero, crearAzar, dampAngulo } from './utils.js';
 
 /** Los puntos de contacto del barrio: dónde se paran y qué ofrecen. */
@@ -7,7 +8,7 @@ const PUESTOS = [
   { id: 'catire', nombre: 'La Morocha', x: -88.5, z: -26, rumbo: 1.57, ropa: { camisa: 0x7a2f4a, pantalon: 0x1f2126, gorra: null, largo: true, falda: false, cadena: true } },
   { id: 'quimico', nombre: 'El Químico', x: 27.5, z: -142.5, rumbo: 0, ropa: { camisa: 0x2f8f8a, pantalon: 0x6b5c4a, lentes: true, falda: false, gorra: 0x2f8f8a } },
 ];
-const GLOCK = 60, BALAS = 15, CHISPA = 10;
+const CHISPA = 10;
 
 /** Gente que consigue cosas. Todo se paga con lo que ganas en los encargos. */
 export class Contactos {
@@ -39,14 +40,28 @@ export class Contactos {
     if (J.vehiculo) return null;
     const n = this.lista.find((o) => o.modo === 'guion' && Math.hypot(o.pos.x - J.pos.x, o.pos.z - J.pos.z) < 2.3);
     if (!n) return null;
-    if (policia.estrellas > 0) return { d: 1, texto: `${n.nombre}: «Con la ley encima no hablo»`, hacer: () => {} };
+    if (policia.conmigo) return { d: 1, texto: `${n.nombre}: «Con la ley encima no hablo»`, hacer: () => {} };
     const venta = (precio, texto, dar) => ({
       d: 1, texto: `${texto} ($${precio})`,
       hacer: () => { if (!b.pagar(precio)) return ui.aviso(`Te faltan $${precio - b.plata}. Haz un encargo`); J.gesto('entregar', 0.7); audio.caja(); return dar(); },
     });
     if (n.contacto === 'quimico') return venta(CHISPA, 'Comprar una chispa', () => { b.chispas++; ui.aviso(ui.segun('Una chispa. Úsala con 3', 'Una chispa: úsala en Acciones')); });
-    if (armas.tiene) return venta(BALAS, 'Comprar 34 balas', () => { armas.dar(34); ui.aviso('34 balas más'); });
-    if (b.plata >= GLOCK) return venta(GLOCK, 'Comprar la Glock', () => { armas.dar(); armas.alternar(mundo); ui.aviso(ui.segun('Tienes una Glock. Q para guardarla', 'Tienes una Glock. Se guarda en Acciones'), 'bien'); });
-    return { d: 1, texto: encargos.actual ? `La Glock cuesta $${GLOCK}` : `Pedir un encargo (la Glock cuesta $${GLOCK})`, hacer: () => { if (!encargos.actual) encargos.aceptar(mundo); } };
+    if (armas.tiene || b.plata >= ARSENAL.glock.precio) return { d: 1, texto: `Ver las armas de ${n.nombre}`, hacer: () => mundo.movidas.abrir('armas', mundo) };
+    return { d: 1, texto: encargos.actual ? `La Glock cuesta $${ARSENAL.glock.precio}` : `Pedir un encargo (la Glock cuesta $${ARSENAL.glock.precio})`, hacer: () => { if (!encargos.actual) encargos.aceptar(mundo); } };
+  }
+
+  /** El que vende hierro, si está al lado y se puede hablar con él. */
+  vendedor({ jugador: J, policia }) { return J.vehiculo || J.adentro || J.poli || policia.conmigo ? null : this.lista.find((o) => o.contacto === 'catire' && o.modo === 'guion' && Math.hypot(o.pos.x - J.pos.x, o.pos.z - J.pos.z) < 5) ?? null; }
+
+  /** Compra el arma `k`, o su caja de balas si ya la tiene. */
+  comprar(k, mundo) {
+    const { jugador: J, bolsillo: b, armas, ui, audio } = mundo, e = ARSENAL[k], ya = !!armas.mias[k], precio = ya ? e.cuesta : e.precio;
+    if (!ORDEN.includes(k) || !this.vendedor(mundo)) return;
+    if (!b.pagar(precio)) { ui.aviso(`Te faltan $${precio - b.plata}. Haz un encargo`); return; }
+    J.gesto('entregar', 0.7);
+    audio.caja();
+    armas.dar(k);
+    if (ya) ui.aviso(`${e.nombre}: ${e.caja} balas más`);
+    else { armas.cual = k; ui.aviso(ui.segun(`Tienes ${e.la}. Q para sacarla, la rueda para cambiar`, `Tienes ${e.la}. Sácala con el botón Arma`), 'bien'); }
   }
 }

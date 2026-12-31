@@ -43,7 +43,7 @@ export class Tratos {
     if (J.vehiculo || this.trato) return null;
     const cerca = (n) => Math.hypot(n.pos.x - J.pos.x, n.pos.z - J.pos.z);
     if (cerca(this.proveedor) < LEJOS) {
-      if (policia.estrellas > 0) return { d: 1, texto: 'El Kike: «Vuelve cuando se calme la vaina»', hacer: () => {} };
+      if (policia.conmigo) return { d: 1, texto: 'El Kike: «Vuelve cuando se calme la vaina»', hacer: () => {} };
       if (b.paquetes >= MAXIMO) return { d: 1, texto: 'El Kike: «Vende esos primero»', hacer: () => {} };
       return { d: 1, texto: `Comprar un paquete ($${COSTO}), llevas ${b.paquetes}`, hacer: () => {
         if (!b.pagar(COSTO)) { ui.aviso('No te alcanza. Trabaja un rato en un puesto'); return; }

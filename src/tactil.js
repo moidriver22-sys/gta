@@ -8,7 +8,7 @@ const GIRO = [2.5, 1.7]; // cuánto mueve la cámara cada px del dedo, comparado
 const BOTONES = [
   ['KeyW', 'Acelerar', 'gas grande'], ['KeyS', 'Freno', 'freno'], ['Space', 'Derrape', 'derrape'], ['ShiftLeft', 'Caballito', 'caballito'],
   ['KeyH', 'Corneta', 'corneta'], ['KeyR', 'Provocar', 'provocar'], ['KeyL', 'Sirena', 'sirena'], ['KeyF', 'Bajar', 'subir'],
-  ['Clic', 'Disparar', 'fuego grande', true], ['KeyE', 'Acción', 'usar'], ['Space', 'Saltar', 'saltar'], ['Mira', 'Apuntar', 'mirar'], ['KeyR', 'Recargar', 'recargar'],
+  ['Clic', 'Disparar', 'fuego grande', true], ['KeyE', 'Acción', 'usar'], ['Space', 'Saltar', 'saltar'], ['Mira', 'Apuntar', 'mirar'], ['KeyR', 'Recargar', 'recargar'], ['Cambiar', 'Arma', 'cambiar'],
 ];
 
 /** La capa de controles para jugar con los dedos: palanca, cámara, botones y menú de acciones. */
@@ -123,30 +123,33 @@ export class Tactil {
   _on(k, si) { const m = `on${k}`; if (this.memo[m] !== si) { this.memo[m] = si; this.b[k].classList.toggle('on', si); } }
 
   /** Solo se ven los botones que sirven en ese momento. */
-  actualizar({ vehiculo, conBalon, enMano, hayOpcion, hayVehiculo, jugandoCartas, sirena, sirenaOn }) {
+  actualizar({ vehiculo, deAtras, tiene, conBalon, enMano, hayOpcion, hayVehiculo, jugandoCartas, sirena, sirenaOn }) {
     if (!this.activo) return;
     const m = !!vehiculo;
     if (this.memo.iba !== m) { // al subirse o bajarse, lo que estaba apretado deja de contar
       this.memo.iba = m;
       for (const d of this.dedos.values()) if (d.boton) this._codigo(d.boton.dataset.codigo, false);
     }
-    const pie = !m && !jugandoCartas, moto = m && vehiculo.esMoto;
-    for (const k of ['gas', 'freno', 'derrape', 'corneta']) this._ver(k, m);
-    this._ver('provocar', m && !sirena);
-    this._ver('sirena', m && sirena);
+    const pie = !m && !jugandoCartas, al = m && !deAtras, moto = al && vehiculo.esMoto, tira = m && !jugandoCartas && enMano;
+    for (const k of ['gas', 'freno', 'derrape']) this._ver(k, al);
+    this._ver('corneta', al && !tiene); // con arma, ese puesto es para sacarla y cambiarla
+    this._ver('provocar', al && !sirena && !tira);
+    this._ver('sirena', al && sirena && !tira);
+    this._ver('cambiar', tiene && !jugandoCartas && !conBalon);
+    if (this.memo.al !== al) { this.memo.al = al; this.el.classList.toggle('al-volante', al); this.b.fuego.classList.toggle('grande', !al); }
     this._on('sirena', sirenaOn);
     this._ver('caballito', moto && !!vehiculo.esp.caballito);
     this._ver('subir', m || (pie && hayVehiculo));
     if (this.memo.deSubir !== m) { this.memo.deSubir = m; this.b.subir.textContent = m ? 'Bajar' : 'Subir'; }
-    this._ver('fuego', pie && (enMano || conBalon));
+    this._ver('fuego', tira || (pie && (enMano || conBalon)));
     if (this.memo.deFuego !== conBalon) { this.memo.deFuego = conBalon; this.b.fuego.textContent = conBalon ? 'Lanzar' : 'Disparar'; }
     this._ver('usar', pie && !conBalon);
     const grande = !(enMano || conBalon);
     if (this.memo.grande !== grande) { this.memo.grande = grande; this.b.usar.classList.toggle('grande', grande); }
     this._on('usar', hayOpcion);
     this._ver('saltar', pie);
-    this._ver('mirar', pie && enMano);
-    this._ver('recargar', pie && enMano);
+    this._ver('mirar', (pie || deAtras) && enMano);
+    this._ver('recargar', (pie || deAtras) && enMano);
     this._on('mirar', this.entrada.boton[2]);
     this._ver('abrir', !jugandoCartas);
     if (!enMano && this.entrada.boton[2]) this.entrada.boton[2] = false;

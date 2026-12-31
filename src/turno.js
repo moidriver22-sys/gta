@@ -39,7 +39,7 @@ export class Turno {
   impide(mundo) {
     const { multi, policia, encargos, carcel, jugador: J } = mundo;
     if (carcel.activa) return 'Estás preso en La Zulia';
-    if (policia.estrellas > 0) return 'Te están buscando: primero piérdelos';
+    if (policia.conmigo) return 'Te están buscando: primero piérdelos';
     if (encargos.conBotin) return 'Llevas un botín encima';
     if (J.adentro) return 'Sal de la casa primero';
     if (this.descanso > 0) return `Descansas ${reloj(this.descanso)} más`;
@@ -51,6 +51,7 @@ export class Turno {
     const no = this.impide(mundo), { jugador: J, ui, multi, encargos, vehiculos } = mundo;
     if (no) { ui.aviso(no); return; }
     encargos.cancelar();
+    mundo.modos.salir(mundo);
     mundo.mandados.cancelar();
     ui.fundido(() => {
       Object.assign(this, { activo: true, sirena: false, t: DURA[multi.lista.length ? 1 : 0], presos: 0, gano: 0, faltas: 0, caso: null, proximo: 7 });
@@ -96,7 +97,7 @@ export class Turno {
   }
 
   /** Los de la sala a los que se puede agarrar. */
-  _buscados({ multi }) { return multi.lista.filter((r) => r.visto && !r.poli && !r.preso && (r.golpe || r.estrellas > 0)); }
+  _buscados({ multi }) { return multi.lista.filter((r) => r.visto && !r.poli && !r.preso && (r.golpe || r.buscado)); }
 
   /** Me avisan que el arresto sirvió. */
   atrapado(r, mundo) {
@@ -185,7 +186,7 @@ export class Turno {
   }
 
   actualizar(dt, entrada, mundo, t) {
-    const { jugador: J, multi, audio, ui } = mundo, v = J.vehiculo;
+    const { jugador: J, multi, audio, ui } = mundo, v = J.maneja ? J.vehiculo : null;
     if (!this.activo) { this.descanso = Math.max(0, this.descanso - dt); return; }
     if ((this.t -= dt) <= 0) { this.salir(mundo, 'Terminó tu guardia'); return; }
     if (this.t < 20 && this.t + dt >= 20) ui.aviso('Te quedan 20 segundos de guardia');

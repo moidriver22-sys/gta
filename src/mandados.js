@@ -56,7 +56,7 @@ export class Mandados {
     if (a && a.tipo === 'llevar' && d(a.meta) < 2.4) return { d: 0.4, texto: `Entregarle ${a.que} a ${a.meta.nombre}`, hacer: () => this._cumplir(mundo) };
     const n = this.vecinos.find((o) => d(o) < 2.3 && o.modo === 'guion' && this.npcs.lista.includes(o));
     if (!n) return null;
-    if (policia.estrellas > 0) return { d: 1, texto: `${n.nombre}: «¡Con esa gente atrás no, mijo!»`, hacer: () => {} };
+    if (policia.conmigo) return { d: 1, texto: `${n.nombre}: «¡Con esa gente atrás no, mijo!»`, hacer: () => {} };
     if (a) {
       if (a.de !== n) return { d: 1.3, texto: `${n.nombre}: «Termina primero lo de ${a.de.nombre}»`, hacer: () => {} };
       if (a.tipo !== 'llevar' && b[a.tipo] >= a.cuantos) return { d: 0.5, texto: `Darle ${a.cuantos > 1 ? `${a.cuantos} mangos` : 'la birra'} a ${n.nombre}`, hacer: () => { b[a.tipo] -= a.cuantos; this._cumplir(mundo); } };
@@ -113,9 +113,9 @@ export class Mandados {
     for (const n of this.pasajeros) { n.aviso.visible = !this.viaje && n.modo === 'guion'; n.aviso.position.y = y; n.aviso.rotation.y = this.t * 1.6; }
     this.cerca = '';
     if (this.viaje) this._llevar(dt, mundo);
-    else if (J.vehiculo && J.vehiculo.esp.asiento && !['bici', 'bus', 'aseo'].includes(J.vehiculo.modelo)) this._recoger(dt, mundo);
+    else if (J.maneja && J.vehiculo.puestoLibre() && !['bici', 'bus', 'aseo'].includes(J.vehiculo.modelo)) this._recoger(dt, mundo);
     else this.para = 0;
-    if (policia.estrellas > 1 && this.viaje) { mundo.ui.aviso('El pasajero se bajó: no quiere nada con la policía', 'alerta'); this._bajar(null); }
+    if (policia.conmigo && policia.estrellas > 1 && this.viaje) { mundo.ui.aviso('El pasajero se bajó: no quiere nada con la policía', 'alerta'); this._bajar(null); }
   }
 
   /** No hace falta ningún botón: te paras al lado y se monta. */
@@ -123,7 +123,7 @@ export class Mandados {
     const { jugador: J, policia, ui, progreso } = mundo, v = J.vehiculo;
     const n = this.pasajeros.find((o) => o.modo === 'guion' && this.npcs.lista.includes(o) && Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) < 6.5);
     if (!n) { this.para = 0; return; }
-    if (policia.estrellas > 0) { this.cerca = 'Pasajero: «¡Con la ley atrás no me monto!»'; return; }
+    if (policia.conmigo) { this.cerca = 'Pasajero: «¡Con la ley atrás no me monto!»'; return; }
     this.cerca = 'Párate al lado del pasajero para llevarlo';
     this.para = v.rapidez < 1.2 ? this.para + dt : 0;
     if (this.para < 0.7) return;
@@ -132,7 +132,7 @@ export class Mandados {
     this.viaje = { n, v, meta: { x, z }, paga: Math.round((7 + d * 0.08) * progreso.bono), golpes: 0, t: 0, solo: 0 };
     this.npcs.lista = this.npcs.lista.filter((o) => o !== n);
     n.aviso.visible = false;
-    if (v.esMoto) { v.gMod.add(n.pj.grupo); n.pj.grupo.position.set(0, v.esp.asiento[0] - 0.84, v.esp.asiento[1] - 0.45); n.pj.grupo.rotation.set(0, 0, 0); n.pj.grupo.visible = true; } else n.pj.grupo.visible = false;
+    v.sentarAtras(v.puestoLibre(), n.pj);
     mundo.audio.puerta();
     ui.aviso('Carrera: llévalo al punto celeste del mapa');
   }
@@ -140,7 +140,6 @@ export class Mandados {
   _llevar(dt, mundo) {
     const w = this.viaje, { v, n } = w, { jugador: J, audio, ui, voces, progreso } = mundo;
     w.t += dt;
-    if (v.esMoto) n.pj.montar(dt, 0.1);
     if (v.golpe > 4 && !(w.queja > w.t)) { w.golpes++; w.queja = w.t + 2; voces.vecino('chofer', v.pos, 'Pasajero'); }
     if (w.t > 8 && !w.hablo) { w.hablo = true; voces.vecino('paseo', v.pos, 'Pasajero'); }
     w.solo = J.vehiculo === v ? 0 : w.solo + dt;
@@ -159,6 +158,7 @@ export class Mandados {
   _bajar(meta) {
     const { n, v } = this.viaje, s = Math.sin(v.rumbo), k = Math.cos(v.rumbo), l = v.esp.radio + 0.7, g = n.pj.grupo;
     this.viaje = null;
+    v.quitarAtras(n.pj);
     this.npcs.escena.add(g);
     n.pos.x = v.pos.x - k * l; n.pos.z = v.pos.z + s * l; n.pos.y = alturaSuelo(n.pos.x, n.pos.z);
     n.rumbo = v.rumbo;

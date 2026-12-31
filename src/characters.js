@@ -240,11 +240,12 @@ export class Personaje {
     this._ir(dt, [0.02 - trago * 0.1, -0.55 + habla, -0.6 - trago * 0.5, -0.75, -0.9 - trago * 1.1, -1.5, -1.5, 1.5, 1.45, 0.12, 0.12, -0.36], 9);
   }
 
-  /** Saca 'pistola' o 'fusil', o guarda el arma con null. */
+  /** Saca una de FIERROS ('pistola', 'fusil'…), o guarda el arma con null. */
   armar(arma) {
     if (this.arma === arma || !this.armas) return;
+    if (this.arma) this.armas[this.arma].visible = false;
     this.arma = arma;
-    for (const [k, g] of Object.entries(this.armas)) g.visible = k === arma;
+    if (arma) (this.armas[arma] ?? fierro(this, arma)).visible = true;
   }
 
   /** Avanza con el arma arriba; `vel` como en caminar(). */
@@ -258,15 +259,31 @@ export class Personaje {
     this.brazos[1].rotation.z = damp(this.brazos[1].rotation.z, 0.2, 30, dt);
   }
 
-  /** Sentado en una moto. pedal: ángulo de la biela, solo en bicicleta. */
+  /** Sentado en una moto. pedal: ángulo de la biela, solo en bicicleta. Con `tiro` (radianes desde el frente) apunta hacia allá con una mano. */
   montar(dt, inclinado = 0.18, pedal = null) {
-    this._erguir(dt);
+    const q = this.tiro ?? null;
+    this._erguir(dt, q === null ? 0 : Math.max(-1.9, Math.min(1.9, q)));
+    if (q !== null) { this._ir(dt, [inclinado * 0.5, this.atras ? -0.5 : -0.9, -1.52, -0.5, -0.03, -1.15, -1.15, 1.35, 1.35, 0.12, 0.24, 0], 18); return; }
+    if (this.atras) { this._ir(dt, [inclinado * 0.8, -0.85, -0.85, -0.6, -0.6, -1.2, -1.2, 1.3, 1.3, 0.12, 0.3, 0]); return; } // de parrillero: agarrado del que maneja
     if (pedal !== null) {
       const p = Math.sin(pedal) * 0.38;
       this._ir(dt, [0.32, -1.25, -1.25, -0.25, -0.25, -0.95 + p, -0.95 - p, 1.2 - p * 0.9, 1.2 + p * 0.9, 0.1, 0.03, 0]);
       return;
     }
     this._ir(dt, [inclinado, -1.0 - inclinado, -1.0 - inclinado, -0.35, -0.35, -1.15, -1.15, 1.35, 1.35, 0.16, 0.24, 0]);
+  }
+
+  /** De pie y agarrado en la tolva de una pick-up; con `tiro` apunta hacia allá. */
+  enTolva(dt) {
+    const q = this.tiro ?? null;
+    this._erguir(dt, 0);
+    if (q !== null) this.cuerpo.rotation.y = q;
+    this.fase += dt;
+    const b = Math.sin(this.fase * 3.1) * 0.05;
+    this._ir(dt, q === null ? [0.2 + b, -0.95, -0.95, -0.5, -0.5, -0.5, -0.25, 0.75, 0.6, 0.35, 0.16, -0.1] : [0.06, -1.42, -1.5, -0.12, -0.03, -0.5, -0.1, 0.75, 0.5, 0, 0.16, -0.1]);
+    if (q === null) return;
+    this.brazos[0].rotation.z = damp(this.brazos[0].rotation.z, -0.34, 30, dt);
+    this.brazos[1].rotation.z = damp(this.brazos[1].rotation.z, 0.2, 30, dt);
   }
 
   /** estilo 0..3, pulso = fase del compás en negras. */
@@ -317,21 +334,38 @@ export function oficial(r, enMoto = false) {
   return pj;
 }
 
-/** Armas en la mano derecha: el cañón sigue la línea del antebrazo. */
-export function ponerArmas(pj) {
-  const arma = (dibujar) => { const g = pieza(dibujar, pj.antebrazos[1], 0, -0.33, 0.03, false); g.visible = false; return g; };
-  pj.armas = {
-    // Glock: corredera, armazón, guardamonte, cañón y miras
-    pistola: arma((m) => {
-      m.caja(0.03, 0.2, 0.032, 0, -0.075, 0.068, 0x23262a).caja(0.031, 0.17, 0.026, 0, -0.06, 0.04, 0x141517);
-      m.caja(0.032, 0.05, 0.12, 0, 0.008, -0.012, 0x141517, { rx: -0.14 }).caja(0.034, 0.052, 0.02, 0, 0.018, -0.078, 0x1d1f22, { rx: -0.14 });
-      m.caja(0.008, 0.055, 0.008, 0, -0.065, 0.005, 0x141517).caja(0.008, 0.008, 0.03, 0, -0.04, 0.02, 0x2d3034).cil(0.008, 0.008, 0.02, 0, -0.18, 0.068, 0x050506, 8);
-      for (const y of [-0.165, 0.012]) m.caja(0.008, 0.012, 0.01, 0, y, 0.089, 0xe9e9e4);
-      for (let k = 0; k < 4; k++) m.caja(0.032, 0.004, 0.028, 0, 0.005 - k * 0.01, 0.068, 0x0e0f11);
-    }),
-    fusil: arma((m) => m.caja(0.05, 0.42, 0.075, 0, -0.1, 0.05, 0x1b1d20).caja(0.022, 0.32, 0.022, 0, -0.44, 0.06, 0x2a2d31).caja(0.045, 0.26, 0.09, 0, 0.22, 0.03, 0x17181b).caja(0.036, 0.07, 0.2, 0, -0.14, -0.08, 0x101113)
-      .caja(0.054, 0.2, 0.05, 0, -0.26, 0.055, 0x24272b).caja(0.012, 0.012, 0.04, 0, -0.56, 0.085, 0x101113).caja(0.03, 0.08, 0.03, 0, 0.0, 0.1, 0x101113)),
-  };
+/** Cómo se ve cada arma: el cañón sigue la línea del antebrazo (hacia -Y). */
+const FIERROS = {
+  // Glock: corredera, armazón, guardamonte, cañón y miras
+  pistola: (m) => {
+    m.caja(0.03, 0.2, 0.032, 0, -0.075, 0.068, 0x23262a).caja(0.031, 0.17, 0.026, 0, -0.06, 0.04, 0x141517);
+    m.caja(0.032, 0.05, 0.12, 0, 0.008, -0.012, 0x141517, { rx: -0.14 }).caja(0.034, 0.052, 0.02, 0, 0.018, -0.078, 0x1d1f22, { rx: -0.14 });
+    m.caja(0.008, 0.055, 0.008, 0, -0.065, 0.005, 0x141517).caja(0.008, 0.008, 0.03, 0, -0.04, 0.02, 0x2d3034).cil(0.008, 0.008, 0.02, 0, -0.18, 0.068, 0x050506, 8);
+    for (const y of [-0.165, 0.012]) m.caja(0.008, 0.012, 0.01, 0, y, 0.089, 0xe9e9e4);
+    for (let k = 0; k < 4; k++) m.caja(0.032, 0.004, 0.028, 0, 0.005 - k * 0.01, 0.068, 0x0e0f11);
+  },
+  // .38: tambor, cañón corto y cacha de madera
+  revolver: (m) => m.cil(0.012, 0.012, 0.15, 0, -0.14, 0.066, 0x8d9299, 8).caja(0.014, 0.13, 0.014, 0, -0.13, 0.048, 0x7b8087).cil(0.025, 0.025, 0.05, 0, -0.045, 0.058, 0x9aa0a7, 8)
+    .caja(0.026, 0.09, 0.05, 0, -0.03, 0.05, 0x6f747b).caja(0.03, 0.045, 0.11, 0, 0.022, -0.012, 0x6b3d1c, { rx: -0.25 }).caja(0.008, 0.05, 0.008, 0, -0.045, 0.004, 0x6f747b).caja(0.006, 0.014, 0.012, 0, -0.205, 0.08, 0xe9e9e4).caja(0.01, 0.02, 0.02, 0, 0.022, 0.08, 0x6f747b),
+  // Uzi: cajón corto con el cargador saliendo por la empuñadura
+  uzi: (m) => m.caja(0.044, 0.27, 0.06, 0, -0.08, 0.056, 0x1c1e21).cil(0.011, 0.011, 0.08, 0, -0.25, 0.058, 0x0d0e10, 8).caja(0.034, 0.05, 0.12, 0, -0.03, -0.02, 0x141517).caja(0.026, 0.036, 0.15, 0, -0.03, -0.12, 0x2a2d31)
+    .caja(0.012, 0.03, 0.016, 0, -0.1, 0.094, 0x3a3e44).caja(0.036, 0.02, 0.05, 0, 0.065, 0.05, 0x33373c).caja(0.008, 0.012, 0.018, 0, -0.2, 0.094, 0xe9e9e4),
+  // Escopeta de bomba: madera adelante y atrás
+  escopeta: (m) => m.cil(0.015, 0.015, 0.52, 0, -0.36, 0.066, 0x1d1f23, 8).cil(0.013, 0.013, 0.4, 0, -0.32, 0.036, 0x25282c, 8).caja(0.044, 0.15, 0.05, 0, -0.27, 0.036, 0x7a4a22).caja(0.042, 0.2, 0.07, 0, -0.02, 0.05, 0x24272b)
+    .caja(0.036, 0.26, 0.075, 0, 0.2, 0.022, 0x6b3d1c, { rx: 0.12 }).caja(0.034, 0.05, 0.09, 0, 0.03, -0.012, 0x6b3d1c).caja(0.008, 0.01, 0.012, 0, -0.61, 0.086, 0xe8c14a),
+  fusil: (m) => m.caja(0.05, 0.42, 0.075, 0, -0.1, 0.05, 0x1b1d20).caja(0.022, 0.32, 0.022, 0, -0.44, 0.06, 0x2a2d31).caja(0.045, 0.26, 0.09, 0, 0.22, 0.03, 0x17181b).caja(0.036, 0.07, 0.2, 0, -0.14, -0.08, 0x101113)
+    .caja(0.054, 0.2, 0.05, 0, -0.26, 0.055, 0x24272b).caja(0.012, 0.012, 0.04, 0, -0.56, 0.085, 0x101113).caja(0.03, 0.08, 0.03, 0, 0.0, 0.1, 0x101113),
+};
+const moldes = {}; // la forma de cada arma es la misma en todas las manos
+/** Las armas de `pj` se arman la primera vez que las saca. */
+export function ponerArmas(pj) { pj.armas = {}; }
+function fierro(pj, k) {
+  const g = new THREE.Group();
+  g.position.set(0, -0.33, 0.03);
+  if (!moldes[k]) { const m = new Malla(); FIERROS[k](m); moldes[k] = m.malla(MAT.color, false, 0.95); }
+  g.add(moldes[k].clone());
+  pj.antebrazos[1].add(g);
+  return pj.armas[k] = g;
 }
 
 /** Botella o vaso en la mano. */

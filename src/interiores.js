@@ -173,7 +173,7 @@ export class Interiores {
 
   _entrar(p, mundo) {
     const { policia, ui, audio, armas, encargos, camara } = mundo, J = this.jugador;
-    if (policia.estrellas > 0 && policia.visto) return ui.aviso('No te abren: la policía te está viendo');
+    if (policia.conmigo && policia.visto) return ui.aviso('No te abren: la policía te está viendo');
     armas.guardar();
     encargos.espalda.visible && ui.aviso('Deja ese bolso tranquilo ahí');
     audio.puerta();

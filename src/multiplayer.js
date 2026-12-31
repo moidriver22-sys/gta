@@ -1,4 +1,4 @@
-import { Remoto } from './remotos.js';
+import { Remoto, numero } from './remotos.js';
 import { leerCartel } from './cartel.js';
 import { GOLPES, ENTREGAS } from './robrun.js';
 import { clamp } from './utils.js';
@@ -12,7 +12,7 @@ const URL_RED = import.meta.env.VITE_SUPABASE_URL ?? '', CLAVE_RED = import.meta
 export const HAY_RED = !!(URL_RED && CLAVE_RED && window.RTCPeerConnection);
 
 export const MAXIMO = 6; // personas por sala: cada teléfono manda su voz a cada uno de los demás
-export const PROTOCOLO = 2; // súbelo si cambia lo que se mandan: dos versiones distintas no se mezclan
+export const PROTOCOLO = 3; // súbelo si cambia lo que se mandan: dos versiones distintas no se mezclan
 const CADA = 1 / 12, CADA_LENTO = 1; // s entre estados: directo, y por el servidor cuando no hay camino directo
 const LETRAS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin las que se confunden (I, L, O, 0, 1)
 const LARGO = 6;
@@ -35,17 +35,22 @@ export async function clienteRed() {
 // La ficha es lo que cambia poco: personaje, cártel, guardia, golpe en curso. Va cuando cambia y se repite cada tanto,
 // así el que llega tarde se entera, y lo de quien se cayó se vence solo
 const REPITE = 5, VENCE = 16; // s
-const EVENTOS = new Set(['cobro', 'invita', 'arresto', 'preso', 'intercepta']);
+const EVENTOS = new Set(['cobro', 'invita', 'arresto', 'preso', 'intercepta', 'hereda', 'delito', 'enfria', 'pide']);
+// Lo de una balacera va directo de un aparato a otro: por el servidor se acabarían los mensajes en segundos
+const RAPIDOS = new Set(['tiro', 'dano']);
+export const MARCA_MUNDO = 7777; // primer número del paquete con la policía, los rivales y la alerta
+const TOPE_MUNDO = 520; // números que trae como mucho
+const CALLADO = 3.5; // s sin noticias para dejar de contar con alguien
 /** Revisa la ficha que manda otro: nada de lo que llega se usa tal cual. */
 function leerFicha(d) {
   const h = Array.isArray(d.h) && GOLPES[d.h[0]] && (d.h[1] === 1 || d.h[1] === 2) && ENTREGAS[d.h[2]] ? [d.h[0], d.h[1], d.h[2]] : null;
-  return { genero: d.g === 'm' ? 'm' : 'h', poli: d.r === 1, cartel: leerCartel(d.c), golpe: d.r === 1 ? null : h, sirena: d.s === 1 && d.r === 1, preso: d.p === 1, estrellas: clamp(d.e | 0, 0, 5) };
+  return { genero: d.g === 'm' ? 'm' : 'h', poli: d.r === 1, cartel: leerCartel(d.c), golpe: d.r === 1 ? null : h, sirena: d.s === 1 && d.r === 1, preso: d.p === 1, estrellas: clamp(d.e | 0, 0, 5), buscado: d.b === 1 && d.r !== 1, activo: d.a === 1, enModo: d.m === 1 };
 }
 
 const pausa = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 export class Multijugador {
-  /** al: { cambio(), aviso(texto, tipo), par(remoto), pista(remoto, track), seFue(remoto), ficha(): la mía, cambioFicha(remoto, antes), juego(remoto, qué, dato) } */
+  /** al: { cambio(), aviso(texto, tipo), par(remoto), pista(remoto, track), seFue(remoto), ficha(): la mía, cambioFicha(remoto, antes), juego(remoto, qué, dato), tiro(remoto, d), dano(remoto, d), mundo(remoto, números) } */
   constructor(escena, al) {
     this.escena = escena;
     this.al = al;
@@ -58,6 +63,10 @@ export class Multijugador {
     this.sucia = true; // mi ficha cambió y no se ha mandado
     this.ver = 95; // m a los que se dibujan (lo pone calidad.js)
     this.listo = null;
+    this.num = 0;
+    this.jefe = null; // el que lleva la policía y los rivales de la sala; null: yo
+    this.activo = false; // estoy jugando, no en pausa
+    this.pendMundo = this.pendTiro = 0;
   }
 
   /** Con quiénes comparto el canal de voz de Banda. */
@@ -69,6 +78,7 @@ export class Multijugador {
     if (this.estado !== 'fuera') return null;
     const sala = codigo ?? azar(LARGO), turno = this.turno = {};
     this.id = azar(10);
+    this.num = numero(this.id);
     this.yo = { nombre: limpio(nombre) || 'Vecino', combo: limpio(combo), desde: Date.now(), p: PROTOCOLO };
     this._poner('entrando');
     const falla = (t) => { if (this.turno === turno) this.salir(); return t; };
@@ -82,6 +92,7 @@ export class Multijugador {
       canal.on('presence', { event: 'sync' }, () => { conocida(); if (this.sala && this.canal === canal) this._presentes(); });
       canal.on('broadcast', { event: 'senal' }, ({ payload }) => this._senal(payload));
       canal.on('broadcast', { event: 'juego' }, ({ payload: m }) => this._juego(this.remotos.get(m?.de), m));
+      canal.on('broadcast', { event: 'mundo' }, ({ payload: m }) => { const r = this.remotos.get(m?.de); if (r && !r.directo && Array.isArray(m.e)) this._mundo(r, m.e); });
       canal.on('broadcast', { event: 'estado' }, ({ payload }) => { const r = this.remotos.get(payload?.de); if (r && !r.directo) r.recibir(payload.e, this.reloj); });
       // La primera conexión puede tardar varios segundos (servidor dormido, datos móviles)
       const conecta = new Promise((r) => {
@@ -159,6 +170,53 @@ export class Multijugador {
   /** El primero que llegó pone la hora del barrio. */
   get anfitrion() { return this.lista.reduce((m, r) => (r.desde < (m?.desde ?? this.yo.desde) ? r : m), null); }
 
+  /**
+   * Quién lleva el mando: el que más tiempo tiene en la sala y está jugando. Simula la policía, los rivales y el modo en curso,
+   * y los demás los ven igualitos. Si pausa o se va, le toca al siguiente, que sigue desde donde iba. null: soy yo.
+   */
+  _mando() {
+    let m = null, d = this.activo ? this.yo.desde : Infinity, id = this.id;
+    for (const r of this.lista) if (r.visto && r.activo && !r.ausente && this.reloj - r.ultimo < CALLADO && (r.desde < d || (r.desde === d && r.id < id))) { m = r; d = r.desde; id = r.id; }
+    return m;
+  }
+  get soyMando() { return !this.dentro || !this.jefe; }
+
+  /** El que va con ese número: un remoto, o null. */
+  por(num) { return this.lista.find((r) => r.num === num) ?? null; }
+
+  /** Los demás ven este tiro. dano y r: a quién le dio. tipo: 0 lo disparé yo, 1 un policía, 2 un rival. */
+  tiro(arma, x, y, z, bx, by, bz, dano = 0, r = null, tipo = 0) {
+    if (!this.lista.length) return;
+    const q = (v) => Math.round(v * 100) / 100, m = { de: this.id, k: 'tiro', d: [arma, q(x), q(y), q(z), q(bx), q(by), q(bz), q(dano), r?.num ?? 0, tipo] }, s = JSON.stringify(m);
+    for (const o of this.lista) {
+      if (o.directo) try { o.dc.send(s); } catch { /* se está cerrando */ }
+      else if (o === r && dano > 0 && this.reloj - this.pendTiro > 0.25) { this.pendTiro = this.reloj; this.canal?.send({ type: 'broadcast', event: 'juego', payload: { ...m, para: r.id } }); }
+    }
+  }
+
+  /** Le di a algo que lleva el que tiene el mando: [0 oficial | 1 patrulla | 2 rival, id, cuál, daño]. */
+  golpear(d) {
+    const r = this.jefe, m = { de: this.id, k: 'dano', d };
+    if (!r) return;
+    if (r.directo) try { r.dc.send(JSON.stringify(m)); } catch { /* se está cerrando */ }
+    else if (this.reloj - this.pendTiro > 0.25) { this.pendTiro = this.reloj; this.canal?.send({ type: 'broadcast', event: 'juego', payload: { ...m, para: r.id } }); }
+  }
+
+  /** El que tiene el mando reparte la policía y los rivales: directo, y una vez por segundo al que no tiene camino directo. */
+  mandarMundo(p) {
+    let sinCamino = false;
+    for (const r of this.lista) if (r.directo) { if (r.dc.bufferedAmount < 8000) try { r.dc.send(p); } catch { /* se está cerrando */ } } else if (this.reloj > r.nacio + 6) sinCamino = true;
+    if (!sinCamino || this.estado !== 'dentro' || this.reloj - this.pendMundo < 1) return;
+    this.pendMundo = this.reloj;
+    this.canal.send({ type: 'broadcast', event: 'mundo', payload: { de: this.id, e: Array.from(p, (v) => Math.round(v * 100) / 100) } });
+  }
+
+  _mundo(r, e) {
+    if (r !== this.jefe || e.length > TOPE_MUNDO || e[0] !== MARCA_MUNDO) return;
+    for (let i = 0; i < e.length; i++) if (typeof e[i] !== 'number' || !Number.isFinite(e[i])) return;
+    this.al.mundo(r, e);
+  }
+
   // ───────── Lo que pasa en el juego ─────────
   /** Cambió algo de mi ficha: sale en el próximo momento libre. */
   tocar() { this.sucia = true; }
@@ -168,16 +226,24 @@ export class Multijugador {
 
   _juego(r, m) {
     if (!r || (m.para !== undefined && m.para !== this.id)) return;
+    if (RAPIDOS.has(m.k)) {
+      if (this.reloj > (r.balas?.hasta ?? 0)) r.balas = { n: 0, hasta: this.reloj + 5 };
+      if (++r.balas.n <= 260 && Array.isArray(m.d) && m.d.length <= 12 && m.d.every(Number.isFinite)) this.al[m.k](r, m.d);
+      return;
+    }
     if (this.reloj > (r.cuenta?.hasta ?? 0)) r.cuenta = { n: 0, hasta: this.reloj + 5 };
     if (++r.cuenta.n > 30) return; // nadie necesita mandar tanto
     if (m.k === 'ficha') { if (m.d && typeof m.d === 'object') this._ficha(r, leerFicha(m.d)); } else if (EVENTOS.has(m.k)) this.al.juego(r, m.k, m.d);
   }
 
   _ficha(r, f) {
-    const antes = { poli: r.poli, golpe: r.golpe, cartel: r.cartel, preso: r.preso };
+    const antes = { poli: r.poli, golpe: r.golpe, cartel: r.cartel, preso: r.preso, buscado: r.buscado };
     r.fichar(f, this.reloj);
     this.al.cambioFicha(r, antes);
   }
+
+  /** Ya, sin esperar turno: al esconder la página el juego se congela y los demás tienen que saberlo. */
+  despedir() { if (this.estado === 'dentro' && this.lista.length) { this.activo = false; this.sucia = true; this.pendFicha = 1; this._mandarFicha(0); } }
 
   _mandarFicha(dt) {
     this.pendFicha += dt;
@@ -221,11 +287,14 @@ export class Multijugador {
     dc.onopen = () => this.al.cambio();
     dc.onclose = () => { if (r.dc === dc) { r.limite = Math.min(r.limite, this.reloj + 2); if (r.ausente) r.ultimo = -99; } };
     dc.onmessage = ({ data }) => {
-      if (data instanceof ArrayBuffer) { if (data.byteLength === Remoto.BYTES) r.recibir(new Float32Array(data), this.reloj); return; }
+      if (data instanceof ArrayBuffer) {
+        if (data.byteLength === Remoto.BYTES) r.recibir(new Float32Array(data), this.reloj); else if (data.byteLength % 4 === 0 && data.byteLength <= TOPE_MUNDO * 4) this._mundo(r, new Float32Array(data));
+        return;
+      }
       if (typeof data !== 'string' || data.length > 900) return;
       let m = null;
       try { m = JSON.parse(data); } catch { return; }
-      if (m?.k === 'ficha') this._juego(r, m); // por aquí solo se repite la ficha; los sucesos van por el servidor
+      if (m?.k === 'ficha' || RAPIDOS.has(m?.k)) this._juego(r, m); // los demás sucesos van por el servidor, que no pierde ninguno
     };
   }
 
@@ -283,7 +352,8 @@ export class Multijugador {
   // ───────── Por cuadro ─────────
   /** Va siempre, también en pausa. yo: lo que se manda (ver Remoto.empacar); voz: { hablando, modo }. */
   actualizar(dt, jugador, ciclo, voz, jugando) {
-    if (!this.dentro) return;
+    if (this.activo !== jugando) { this.activo = jugando; this.sucia = true; }
+    if (!this.dentro) { this.jefe = null; return; }
     this.reloj += dt;
     this.pend += dt;
     this.pendLento += dt;
@@ -299,7 +369,7 @@ export class Multijugador {
     this._mandarFicha(dt);
     for (const r of this.lista) {
       r.nacio ??= this.reloj;
-      if (r.fichada && this.reloj - r.fichada > VENCE && (r.golpe || r.poli || r.preso)) this._ficha(r, { genero: r.genero, poli: false, cartel: r.cartel, golpe: null, sirena: false, preso: false, estrellas: 0 }); // se quedó callado: el golpe no puede quedar colgado
+      if (r.fichada && this.reloj - r.fichada > VENCE && (r.golpe || r.poli || r.preso || r.activo || r.buscado)) this._ficha(r, { genero: r.genero, poli: false, cartel: r.cartel, golpe: null, sirena: false, preso: false, estrellas: 0, buscado: false, activo: false, enModo: false }); // se quedó callado: el golpe no puede quedar colgado
       if (r.ausente && this.reloj - r.ultimo > 6) { this.al.aviso(`${r.nombre} se fue`); this._quitar(r); this.al.cambio(); continue; }
       if (this.reloj > r.limite && this.id < r.id && this.estado === 'dentro' && !r.ausente) { // no conectó o se cayó: se llama de nuevo, cada vez con más calma
         r.intentos++;
@@ -308,6 +378,7 @@ export class Multijugador {
       }
       r.actualizar(dt, jugador.pos, this.ver);
     }
+    this.jefe = this._mando();
     const a = this.anfitrion;
     if (jugando && a?.hora >= 0 && this.reloj - a.ultimo < 3) {
       const d = Math.abs(((a.hora - ciclo.hora + 36) % 24) - 12); // horas de diferencia, contando la vuelta de medianoche

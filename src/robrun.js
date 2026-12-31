@@ -112,7 +112,7 @@ export class RobRun {
   impide(mundo) {
     if (this.jugador.poli) return 'Estás de guardia: tú los atrapas';
     if (mundo.carcel.activa) return 'Desde La Zulia no se puede';
-    if (mundo.policia.estrellas > 0) return 'Primero pierde a la policía';
+    if (mundo.policia.conmigo) return 'Primero pierde a la policía';
     if (this.jugador.adentro) return 'Sal de la casa primero';
     return '';
   }
@@ -240,11 +240,11 @@ export class RobRun {
     this._luces();
 
     // Zona segura: las estrellas bajan rápido si nadie te ve, y despacio si te siguieron hasta ahí
-    if (zona && policia.estrellas > 0) {
+    if (zona && policia.conmigo) {
       this.baja += dt;
       if (this.baja > (policia.visto ? 4.5 : 1.4)) {
         this.baja = 0;
-        policia.calor = policia.estrellas - 1;
+        policia.enfriar();
         ui.aviso(policia.calor > 0 ? `${zona.nombre}: baja una estrella` : `${zona.nombre}: aquí no te buscan`, 'bien');
       }
     } else this.baja = 0;
@@ -269,7 +269,7 @@ export class RobRun {
       return;
     }
     if (J.vehiculo) a.enMoto = true;
-    a.paso = policia.estrellas > 0 ? (a.enMoto ? 'escapar' : 'montar') : 'entregar';
+    a.paso = policia.conmigo ? (a.enMoto ? 'escapar' : 'montar') : 'entregar';
     const D = a.destino;
     if (a.paso !== 'entregar' || J.adentro || J.rapidez > 6 || Math.hypot(D.x - J.pos.x, D.z - J.pos.z) > D.r) return;
     const rapido = a.t < 90 ? Math.round(a.paga * 0.25) : 0, fama = Math.round(a.paga * (mundo.progreso.bono - 1)), socios = cartel.miembros().length, union = Math.round(a.paga * 0.15 * Math.min(3, socios));

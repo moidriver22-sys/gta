@@ -4,15 +4,16 @@ export const NIVELES = {
   // menuda: si molduras, macetas y demás detalles también echan sombra
   // lejos / niebla: hasta dónde se ve · gente: fracción de peatones y bailarines · luces: puntuales que quedan prendidas
   // detalle: m a los que deja de dibujarse lo pequeño · relieve: textura de relieve en los muros · panel / mapa: cada cuántos cuadros se refrescan los datos y el minimapa
+  // rivales: enemigos a la vez en la calle
   // luces.moviles: el faro y las luces de la patrulla alumbran de verdad (si no, solo brillan)
-  movil: { nombre: 'Ultra Fluido', px: 1, sombra: null, menuda: false, relieve: false, nubes: 5, lejos: 225, niebla: [65, 212], detalle: 62, gente: 0.42, verGente: 50, verCarros: 95, verFiesta: 80, salto: 3, trafico: 3, rutas: 1, luces: { fiesta: 0, poste: 1, moviles: false }, panel: 3, mapa: 6 },
-  normal: { nombre: 'Normal', px: 1.5, sombra: [2048, 58, 1], menuda: true, relieve: true, nubes: 11, lejos: 900, niebla: [170, 820], detalle: 150, gente: 1, verGente: 120, verCarros: 260, verFiesta: 260, salto: 2, trafico: 7, rutas: 2, luces: { fiesta: 3, poste: 3, moviles: true }, panel: 2, mapa: 2 },
-  alto: { nombre: 'Alto', px: 2, sombra: [4096, 78, 1], menuda: true, relieve: true, nubes: 11, lejos: 900, niebla: [170, 820], detalle: 260, gente: 1, verGente: 170, verCarros: 400, verFiesta: 400, salto: 1, trafico: 9, rutas: 2, luces: { fiesta: 3, poste: 3, moviles: true }, panel: 2, mapa: 2 },
+  movil: { nombre: 'Ultra Fluido', px: 1, sombra: null, menuda: false, relieve: false, nubes: 5, lejos: 225, niebla: [65, 212], detalle: 62, gente: 0.42, rivales: 4, verGente: 50, verCarros: 95, verFiesta: 80, salto: 3, trafico: 3, rutas: 1, luces: { fiesta: 0, poste: 1, moviles: false }, panel: 3, mapa: 6 },
+  normal: { nombre: 'Normal', px: 1.5, sombra: [2048, 58, 1], menuda: true, relieve: true, nubes: 11, lejos: 900, niebla: [170, 820], detalle: 150, gente: 1, rivales: 7, verGente: 120, verCarros: 260, verFiesta: 260, salto: 2, trafico: 7, rutas: 2, luces: { fiesta: 3, poste: 3, moviles: true }, panel: 2, mapa: 2 },
+  alto: { nombre: 'Alto', px: 2, sombra: [4096, 78, 1], menuda: true, relieve: true, nubes: 11, lejos: 900, niebla: [170, 820], detalle: 260, gente: 1, rivales: 9, verGente: 170, verCarros: 400, verFiesta: 400, salto: 1, trafico: 9, rutas: 2, luces: { fiesta: 3, poste: 3, moviles: true }, panel: 2, mapa: 2 },
 };
 /** En un teléfono o tableta, "Normal" y "Alto" también se moderan: nunca más de 1.5 de nitidez, ni sombras ni luces de computadora. */
 const EN_MOVIL = {
-  normal: { px: 1.35, sombra: [1024, 28, 2], lejos: 480, niebla: [110, 450], detalle: 90, gente: 0.7, verGente: 75, verCarros: 150, verFiesta: 120, trafico: 5, luces: { fiesta: 1, poste: 1, moviles: true }, panel: 2, mapa: 3 },
-  alto: { px: 1.5, sombra: [2048, 42, 2], lejos: 700, niebla: [140, 640], detalle: 130, gente: 0.85, verGente: 100, verCarros: 200, verFiesta: 180, trafico: 7, luces: { fiesta: 1, poste: 2, moviles: true }, panel: 2, mapa: 2 },
+  normal: { px: 1.35, sombra: [1024, 28, 2], lejos: 480, niebla: [110, 450], detalle: 90, gente: 0.7, rivales: 5, verGente: 75, verCarros: 150, verFiesta: 120, trafico: 5, luces: { fiesta: 1, poste: 1, moviles: true }, panel: 2, mapa: 3 },
+  alto: { px: 1.5, sombra: [2048, 42, 2], lejos: 700, niebla: [140, 640], detalle: 130, gente: 0.85, rivales: 6, verGente: 100, verCarros: 200, verFiesta: 180, trafico: 7, luces: { fiesta: 1, poste: 2, moviles: true }, panel: 2, mapa: 2 },
 };
 const CLAVE = 'santacruz.calidad', PISO = 0.7;
 
@@ -77,6 +78,8 @@ export class Calidad {
     vehiculos.ver = this.s.multi.ver = N.verCarros;
     trafico.limitar(N.trafico, jugador.pos);
     barrio.limitar(N.rutas, this.s);
+    this.s.rivales.tope = N.rivales;
+    this.s.rivales.topePanas = nivel === 'movil' ? 1 : 2;
     this.s.policia.rondas = nivel === 'movil' ? 1 : 2;
     for (const f of fiestas) f.luces.forEach((l, i) => { l.visible = i < N.luces.fiesta; });
     ciclo.prestadas.forEach((p, i) => { p.l.visible = i < N.luces.poste; });

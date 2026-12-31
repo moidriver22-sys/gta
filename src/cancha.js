@@ -172,7 +172,7 @@ export class Juegos {
 
   _sentarse(mundo) {
     const J = this.jugador, { x, z, rumbo } = this.puesto;
-    if (mundo.policia.estrellas) return mundo.ui.aviso('Con la ley atrás no hay juego');
+    if (mundo.policia.conmigo) return mundo.ui.aviso('Con la ley atrás no hay juego');
     mundo.armas.guardar();
     J.pos.set(x, J.pos.y, z);
     J.vel.set(0, 0, 0);
@@ -217,7 +217,7 @@ export class Juegos {
     for (const r of this.redes) if (r.t > 0) { r.t -= dt; const q = Math.max(0, r.t); r.l.scale.set(1 - Math.sin(q * 14) * q * 0.35, 1 + Math.sin(q * 16) * q * 0.7, 1 - Math.cos(q * 14) * q * 0.35); }
     if (this.atajo) { this.atajo = false; mundo.audio.golpe(f.pos, 1); mundo.voces.frase('El Wilmer', ['¡Aquí no pasa nadie!', '¡Pa fuera!', '¡Esa la vi venir!'][this.fallos % 3]); }
     if (this.mesa.abierta) {
-      if (mundo.policia.estrellas) this.mesa.cerrar();
+      if (mundo.policia.conmigo) this.mesa.cerrar();
       this.mesa.actualizar(dt, entrada);
       J._colocar();
       J.pj.sentarse(dt, this.t);

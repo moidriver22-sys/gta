@@ -21,6 +21,9 @@ export const FRASES = {
   gracias: ['¡Eres un sol, mijo!', '¡Dios te lo pague!', '¡Así da gusto, vale!', '¡Con vecinos así, qué más!'],
   paseo: ['¡Dale suave, que no traigo casco!', '¡Qué brisa tan sabrosa!', '¡Cuidado con ese hueco!', '¡Métele, que voy tarde!'],
   catire: ['Habla claro y rápido, el mío.', 'Aquí nadie ha visto nada.', 'Pilas con la ronda, menor.'],
+  banda: ['¿Qué buscas por aquí?', 'Sigue tu camino, menor.', 'Esta cuadra tiene dueño.', '¿Se te perdió algo?'],
+  bandaArma: ['¡Guarda esa vaina, que se va a prender!', '¡Baja el hierro, pana!', '¿Tú vienes a buscar peo?'],
+  pana: ['¡Háblame, que yo te cubro!', '¡Activo, el mío! ¿Pa dónde es?', '¡Dale, que voy contigo!'],
   quimico: ['Esto es pura chispa, socio.', 'Poquito, que después viene el bajón.'],
 };
 const CATEGORIA_DJ = { vallenato: 'djVallenato', salsa_y_calle: 'djSalsa' };

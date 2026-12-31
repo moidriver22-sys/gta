@@ -3,6 +3,8 @@ import { zonaDe } from './lugares.js';
 import { COLORES_CARTEL, siglas } from './cartel.js';
 import { limpio, HAY_RED } from './multiplayer.js';
 import { reloj } from './turno.js';
+import { MODOS } from './modos.js';
+import { ARSENAL, ORDEN } from './arsenal.js';
 
 const RIESGO = ['', 'Riesgo bajo', 'Riesgo medio', 'Riesgo alto'];
 const guardado = (k) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
@@ -12,19 +14,21 @@ const boton = (texto, dato, clase = '') => { const b = el('button', clase, texto
 /** El panel "Movidas" (K o el menú Acciones): escoger golpe, armar el cártel y tomar la guardia. */
 export class Movidas {
   constructor(raiz) {
-    this.abierto = null; // golpes | cartel | guardia
+    this.abierto = null; // golpes | modos | armas | cartel | guardia
     this.reloj = 0;
     const p = this.panel = el('section', 'movidas');
     p.setAttribute('aria-label', 'Movidas');
-    p.innerHTML = `<header><div class="lengua" role="group" aria-label="Movidas"><button type="button" data-ver="golpes">Golpes</button><button type="button" data-ver="cartel">Cártel</button><button type="button" data-ver="guardia">Policía</button></div><button type="button" data-h="cerrar">Cerrar <kbd>K</kbd></button></header>
+    p.innerHTML = `<header><div class="lengua" role="group" aria-label="Movidas"><button type="button" data-ver="golpes">Golpes</button><button type="button" data-ver="modos">Modos</button><button type="button" data-ver="armas">Armas</button><button type="button" data-ver="cartel">Cártel</button><button type="button" data-ver="guardia">Policía</button></div><button type="button" data-h="cerrar">Cerrar <kbd>K</kbd></button></header>
       <div class="hoja golpes"><p class="dice"></p><ul></ul></div>
+      <div class="hoja modos"><p class="dice"></p><ul></ul><div class="fila"></div></div>
+      <div class="hoja armas"><p class="dice"></p><ul></ul></div>
       <div class="hoja cartel"><p class="dice"></p>
         <form><label>Nombre del cártel<input name="nombre" maxlength="18" autocomplete="off" enterkeyhint="next"></label><label>Etiqueta<input name="etiqueta" maxlength="4" autocomplete="off" autocapitalize="characters" enterkeyhint="go"></label><button type="submit" class="fuerte">Fundar</button><p class="error" role="alert"></p></form>
         <ul></ul><div class="fila"></div></div>
       <div class="hoja guardia"><p class="dice"></p><ul></ul><div class="fila"></div></div>`;
     raiz.append(p);
     const q = (s) => p.querySelector(s);
-    this.h = Object.fromEntries(['golpes', 'cartel', 'guardia'].map((k) => [k, { caja: q(`.hoja.${k}`), dice: q(`.hoja.${k} .dice`), lista: q(`.hoja.${k} ul`), fila: q(`.hoja.${k} .fila`) }]));
+    this.h = Object.fromEntries(['golpes', 'modos', 'armas', 'cartel', 'guardia'].map((k) => [k, { caja: q(`.hoja.${k}`), dice: q(`.hoja.${k} .dice`), lista: q(`.hoja.${k} ul`), fila: q(`.hoja.${k} .fila`) }]));
     this.form = q('form');
     this.form.elements.nombre.value = limpio(guardado('santacruz.cartel'), 18);
     this.form.elements.etiqueta.value = limpio(guardado('santacruz.etiqueta'), 4);
@@ -62,6 +66,11 @@ export class Movidas {
     if (d.ver) { this.abrir(d.ver, M); return; }
     if (d.h === 'cerrar') this.cerrar();
     else if (d.golpe) { if (encargos.escoger(+d.golpe, M)) this.cerrar(); }
+    else if (d.modo) { if (M.modos.pedir(+d.modo, M)) this.cerrar(); }
+    else if (d.h === 'entrar') { M.modos.unirse(M); if (M.modos.voy) this.cerrar(); }
+    else if (d.h === 'dejarModo') M.modos.salir(M, 'Dejaste el modo');
+    else if (d.h === 'pana') { if (M.rivales.llamarPana(M)) this.cerrar(); }
+    else if (d.compra) M.contactos.comprar(d.compra, M);
     else if (d.h === 'dejar') encargos.aceptar(M);
     else if (d.invita) { const r = M.multi.remotos.get(d.invita); if (r) { cartel.invitar(r); b.disabled = true; } }
     else if (d.unirse) { const o = cartel.todos().find((c) => c.cartel.id === d.unirse); if (o) cartel.unirse(o.cartel); }
@@ -106,6 +115,24 @@ export class Movidas {
     const filas = M.encargos.oferta(M).sort((x, y) => x.g.riesgo - y.g.riesgo || x.d - y.d).map(({ g, i, d, falta }) => [g.nombre, `${RIESGO[g.riesgo]} · $${g.paga[0]} a $${g.paga[1]} · ${zonaDe(g.x, g.z)} · ${falta || `${Math.round(d / 10) * 10} m`}`,
       a?.i === i ? ['Dejar', { h: 'dejar' }] : ['Ir', { golpe: i }, '', !!(no || falta || M.encargos.conBotin)]]);
     this._filas(h, filas);
+  }
+
+  _modos(h) {
+    const { mundo: M } = this, { modos: G, multi, rivales } = M, A = G.actual, no = G.impide(M), corre = A && !A.fase;
+    const van = corre ? multi.lista.filter((r) => r.enModo).map((r) => r.nombre) : [];
+    h.dice.textContent = no || (corre ? `${MODOS[A.tipo].nombre} en marcha. Participan: ${[G.voy && 'tú', ...van].filter(Boolean).join(', ') || 'nadie'}` : multi.lista.length ? 'Lo juegan juntos los que se unan. Si nadie anda en cártel, la voz en «Banda» les llega a todos los del modo.' : 'También se juegan solo. Llama a un pana para que te cubra.');
+    const filas = MODOS.slice(1).map((m, i) => [m.nombre, `${m.nota}. Hasta $${m.paga}`, corre && A.tipo === i + 1 ? (G.voy ? ['Dejar', { h: 'dejarModo' }] : ['Unirme', { h: 'entrar' }, 'fuerte', !!no]) : ['Jugar', { modo: i + 1 }, '', !!(no || A)]]);
+    if (!multi.lista.length) filas.push(['Llamar un pana', rivales.impidePana(M) || 'Te cubre a pie y dispara desde el puesto de atrás. $25', ['Llamar', { h: 'pana' }, '', !!rivales.impidePana(M)]]);
+    this._filas(h, filas);
+  }
+
+  _armas(h) {
+    const { armas: A, bolsillo: b, contactos } = this.mundo, v = contactos.vendedor(this.mundo);
+    h.dice.textContent = v ? `${v.nombre} te muestra lo que tiene. Llevas $${b.plata}.` : 'Se compran cara a cara: busca a El Catire en el terreno o a La Morocha al oeste.';
+    this._filas(h, ORDEN.map((k) => {
+      const e = ARSENAL[k], m = A.mias[k], p = m ? e.cuesta : e.precio;
+      return [e.nombre, `${e.nota} · daño ${e.dano}${e.balas > 1 ? `×${e.balas}` : ''} · alcance ${e.alcance} m · ${m ? `${m.balas + m.reserva} balas` : e.mano ? 'una mano' : 'dos manos'}`, [m ? `Balas $${p}` : `$${p}`, { compra: k }, '', !v || b.plata < p]];
+    }));
   }
 
   _cartel(h) {

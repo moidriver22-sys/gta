@@ -15,6 +15,7 @@ export class Acciones {
     /** [id, texto, detalle, hacer] */
     this.lista = [
       ['golpes', 'Rob & Run', () => (mundo.encargos.actual ? 'en marcha' : 'golpes'), () => mundo.movidas.abrir('golpes', mundo)],
+      ['modos', 'Modos', () => (mundo.modos.actual ? (mundo.modos.voy ? 'en marcha' : 'únete') : 'jugar'), () => mundo.movidas.abrir('modos', mundo)],
       ['cartel', 'Cártel', () => mundo.cartel.mio?.t ?? '', () => mundo.movidas.abrir('cartel', mundo)],
       ['guardia', 'Policía', () => (mundo.turno.activo ? 'de guardia' : 'turno'), () => mundo.movidas.abrir('guardia', mundo)],
       ['puesto', 'Trabajar', () => 'puestos', () => this._ir(puestos, puestos.lista.filter((p) => p.abierto).map((p) => p.frente), 'Un puesto abierto', /Trabajar/, 'A esta hora no hay puestos abiertos')],
@@ -29,7 +30,8 @@ export class Acciones {
       ['caida', 'Jugar caída', null, () => this._ir(juegos, [juegos.puesto], 'La mesa de Don Chuy', /caída/)],
       ['basket', 'Básquet', null, () => this._ir(juegos, [juegos.basket.pos], 'El balón de básquet', /básquet/)],
       ['futbol', 'Fútbol', null, () => this._ir(juegos, [juegos.futbol.pos], 'El balón de fútbol', /Patear/)],
-      ['glock', 'Glock', () => (mundo.armas.tiene ? (mundo.armas.enMano ? 'guardar' : 'sacar') : 'comprar'), () => (mundo.armas.tiene ? sistemas.entrada.tocar('KeyQ') : this._guiar(contacto('catire'), 'El Catire'))],
+      ['armas', 'Armas', () => (mundo.armas.tiene ? `${mundo.armas.lista.length} de 5` : 'comprar'), () => (mundo.contactos.vendedor(mundo) ? mundo.movidas.abrir('armas', mundo) : this._guiar(contacto('catire'), 'El Catire, que vende armas'))],
+      ['pana', 'Llamar un pana', () => mundo.rivales.panas[0]?.nombre ?? '$25', () => mundo.rivales.llamarPana(mundo)],
       ['minitecas', 'Minitecas', () => (mundo.minitecas.oyendo(mundo.jugador)?.miniteca.corto ?? 'música'), () => mundo.minitecas.abrir(mundo)],
       ['agachar', 'Agacharse', () => (mundo.jugador.agachado ? 'pararse' : ''), tecla('KeyC')],
       ['celebrar', 'Saludar', null, tecla('KeyV')],

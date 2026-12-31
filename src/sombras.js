@@ -28,7 +28,7 @@ export class Sombras {
     this.malla.setMatrixAt(this.i++, this.m.makeRotationY(rumbo).scale(this.s.set(ancho, 1, largo)).setPosition(x, y + 0.03, z));
   }
 
-  actualizar({ jugador: J, vehiculos, npcs, policia, barrio, multi }, noche) {
+  actualizar({ jugador: J, vehiculos, npcs, policia, barrio, multi, rivales }, noche) {
     if (!this.activa) return;
     this.i = 0;
     const f = J.pos, cerca = (p) => Math.abs(p.x - f.x) + Math.abs(p.z - f.z) < LEJOS;
@@ -36,8 +36,9 @@ export class Sombras {
     for (const v of vehiculos.lista) if (v.grupo.visible && cerca(v.pos)) this._una(v.pos.x, v.pos.y, v.pos.z, v.rumbo, v.esMoto ? 0.42 : v.esp.radio * 1.25, v.esp.largo * 0.56);
     for (const n of npcs.lista) if (n.pj.grupo.visible && cerca(n.pos)) this._una(n.pos.x, n.pos.y, n.pos.z, 0, 0.4, 0.4);
     for (const p of policia.patrullas) if (p.aPie) for (const o of p.oficiales) if (cerca(o.pos)) this._una(o.pos.x, o.pos.y, o.pos.z, 0, 0.42, 0.42);
+    for (const q of rivales.lista) if (!q.v && !q.puesto && q.pj.grupo.visible && cerca(q.pos)) this._una(q.pos.x, q.pos.y, q.pos.z, 0, 0.42, 0.42);
     for (const n of barrio.ninos) if (n.pj.grupo.visible) { const q = n.pj.grupo.position; if (cerca(q)) this._una(q.x, q.y, q.z, 0, 0.3, 0.3); }
-    for (const r of multi.lista) if (cerca(r.pos)) { if (r.v?.grupo.visible) this._una(r.pos.x, r.pos.y, r.pos.z, r.rumbo, r.v.esMoto ? 0.42 : r.v.esp.radio * 1.25, r.v.esp.largo * 0.56); else if (!r.v && r.pj.grupo.visible) this._una(r.pos.x, r.pos.y, r.pos.z, 0, 0.42, 0.42); }
+    for (const r of multi.lista) if (!r.sentado && cerca(r.pos)) { if (r.v?.grupo.visible) this._una(r.pos.x, r.pos.y, r.pos.z, r.rumbo, r.v.esMoto ? 0.42 : r.v.esp.radio * 1.25, r.v.esp.largo * 0.56); else if (!r.v && r.pj.grupo.visible) this._una(r.pos.x, r.pos.y, r.pos.z, 0, 0.42, 0.42); }
     this.malla.count = this.i;
     this.malla.instanceMatrix.needsUpdate = true;
     this.malla.material.opacity = 0.42 - noche * 0.2;

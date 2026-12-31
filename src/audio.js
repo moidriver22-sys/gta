@@ -3,6 +3,7 @@ import { clamp } from './utils.js';
 import { PERFILES, VozMotor, sintetizarLazo } from './motores.js';
 import { Rumba, informar, ruta, MIAS } from './rumba.js';
 import { MINITECAS } from './minitecas.js';
+import { fabricar } from './sonidos.js';
 
 const hz = (n) => 440 * 2 ** ((n - 69) / 12);
 
@@ -56,6 +57,8 @@ export class Audio {
     this.calle.buffer = this._eco(0.95, [[0.045, 0.5], [0.09, 0.34], [0.17, 0.2]]);
     this.calle.connect(this.afuera);
     this.muestras = { armas: {}, voces: {} };
+    this.banco = {}; // tiros, recargas, impactos y sirenas ya calculados (sonidos.js)
+    fabricar(c, (k, l) => { this.banco[k] = l; if (k.startsWith('sirena')) this._montarSirena(k, l[0]); });
     this._cargarMuestras('armas', archivos.armas, 'audio/armas/');
     this._cargarMuestras('voces', archivos.rumba.filter((f) => f.startsWith('voces/')).map((f) => f.slice(6)), 'audio/rumba/voces/');
 
@@ -73,21 +76,13 @@ export class Audio {
     this.mar = this._lazo('lowpass', 480, 0.4, this.afuera);
     this._fondo();
 
-    // Sirenas: tres voces que se asignan a las patrullas más cercanas
-    this.sirenas = [0, 1, 2].map((i) => {
-      const o = c.createOscillator(), lfo = c.createOscillator(), prof = this._gan(380), f = c.createBiquadFilter(), vol = this._gan(0), pan = this._pan(9, 1.3, 150);
-      o.type = 'sawtooth';
-      o.frequency.value = 940;
-      lfo.type = 'triangle';
-      lfo.frequency.value = 0.42 + i * 0.13;
-      f.type = 'bandpass';
-      f.frequency.value = 1250;
-      f.Q.value = 0.8;
-      lfo.connect(prof).connect(o.frequency);
-      o.connect(f).connect(vol).connect(pan).connect(this.afuera);
-      o.start();
-      lfo.start();
-      return { vol, pan };
+    // Sirenas: voces que se asignan a las patrullas más cercanas. Lejos ululan; encima de ti, la corta
+    this.sirenas = Array.from({ length: this.ligero ? 2 : 3 }, () => {
+      const pan = this._pan(9, 1.3, 150), filtro = c.createBiquadFilter();
+      filtro.type = 'lowpass';
+      filtro.frequency.value = 5000;
+      filtro.connect(pan).connect(this.afuera);
+      return { pan, filtro, fuentes: {}, corta: false };
     });
 
     this.rumbas = fiestas.map((f, i) => new Rumba(this, f, archivos.rumba, { vuelta: i }));
@@ -130,6 +125,33 @@ export class Audio {
       } catch { console.info(`[${grupo}] No se pudo leer ${f}; se usa el sonido sintetizado.`); }
     }));
   }
+
+  _montarSirena(k, buffer) {
+    this.sirenas.forEach((s, i) => {
+      const f = this.ctx.createBufferSource(), vol = this._gan(0);
+      f.buffer = buffer;
+      f.loop = true;
+      f.connect(vol).connect(s.filtro);
+      f.start(0, i * 0.7 % buffer.duration);
+      s.fuentes[k] = { f, vol, ritmo: 1 + i * 0.03 };
+    });
+  }
+
+  /** Un sonido del banco: una fuente y un volumen. Devuelve false si todavía no está listo o no cabe. */
+  _toca(nombre, dest, vol = 1, ritmo = 1, espera = 0) {
+    const l = this.banco?.[nombre];
+    if (!l || this.lleno) return false;
+    const s = this.ctx.createBufferSource(), g = this._gan(vol);
+    s.buffer = l[Math.floor(Math.random() * l.length)];
+    s.playbackRate.value = ritmo;
+    s.connect(g).connect(dest);
+    this._soltar(s, g);
+    s.start(this.ctx.currentTime + espera);
+    return true;
+  }
+
+  /** m entre un punto y quien oye. */
+  _lejos(pos) { return this.oye ? Math.hypot(pos.x - this.oye.x, pos.z - this.oye.z) : 0; }
 
   /** Al terminar un sonido suelto se desconecta todo lo que usó: Safari no siempre lo recoge solo. */
   _soltar(fuente, ...nodos) {
@@ -309,39 +331,31 @@ export class Audio {
   }
 
   /**
-   * Disparo. Pistola tipo Glock 9 mm: golpe seco, chasquido de la corredera y eco corto de la calle.
-   * Con archivos glock*.wav o fusil*.wav en public/audio/armas/ suenan esos. mio: lo disparó el jugador.
+   * Un tiro de `que` (ver arsenal.js). De cerca trae el golpe, el mecanismo y el rebote de la calle; a dos cuadras,
+   * solo el retumbo, y llega más tarde. Con archivos glock*.wav, uzi*.wav… en public/audio/armas/ suenan esos.
    */
-  disparo(pos, fusil, mio = false) {
+  disparo(pos, que = 'glock', mio = false) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime, d = this._en(pos, mio ? 0.85 : this.ligero ? 0.25 : 0.5), v = fusil ? 1.25 : 1;
-    if (this._muestra('armas', fusil ? 'fusil' : 'glock', d, 1.3)) return;
-    if (!fusil) {
-      const k = 0.94 + Math.random() * 0.12; // ningún tiro suena igual al otro
-      this._golpeRuido(d, t, 0.018, 2.4, 'highpass', 3200 * k); // la onda: seca y muy corta
-      this._golpeRuido(d, t, 0.075, 1.9, 'bandpass', 1150 * k);
-      this._golpeRuido(d, t + 0.002, 0.12, 1.2, 'lowpass', 620 * k);
-      this._tono(d, t, 0.09, 1.25, 'triangle', 235 * k, 62, 0.001);
-      this._tono(d, t, 0.05, 0.5, 'square', 540 * k, 130, 0.001);
-      // Corredera: atrás y adelante
-      for (const [s, f, q] of [[0.034, 3900, 0.34], [0.071, 2900, 0.42]]) { this._golpeRuido(d, t + s, 0.022, q * (mio ? 1 : 0.5), 'bandpass', f); this._tono(d, t + s, 0.02, q * 0.2, 'square', f * 0.62); }
-      if (mio) for (const [s, f] of [[0.42, 5200], [0.5, 6100], [0.55, 5600]]) this._tono(d, t + s + Math.random() * 0.03, 0.05, 0.05, 'sine', f); // casquillo en el piso
-      return;
-    }
-    this._golpeRuido(d, t, 0.05, 1.5 * v, 'highpass', fusil ? 2400 : 1700);
-    this._golpeRuido(d, t, fusil ? 0.2 : 0.15, 1.3 * v, 'lowpass', fusil ? 1500 : 1100);
-    this._tono(d, t, 0.13, 0.9 * v, 'triangle', fusil ? 210 : 170, 45);
-    this._golpeRuido(d, t + 0.13, 0.4, 0.22, 'bandpass', 620);
+    const l = mio ? 0 : this._lejos(pos);
+    if (l > 170) return;
+    const d = this._en(pos, mio ? 0.7 : this.ligero ? 0 : 0.4), k = 0.95 + Math.random() * 0.1, tarda = Math.min(0.4, l / 343);
+    if (this._muestra('armas', que, d, 1.3)) return;
+    if (l > 48) { this._toca(`${que}_lejos`, d, 2.6, k, tarda); return; }
+    if (this._toca(que, d, mio ? 1.5 : 1.9, k, tarda)) { if (mio && !this.ligero && que !== 'revolver') this._toca('casquillo', this.maestro, 0.07, k, 0.42 + Math.random() * 0.1); return; }
+    if (this.banco?.[que]) return; // está listo, pero ya hay demasiados sonando
+    const t = this.ctx.currentTime; // el banco todavía se está armando
+    this._golpeRuido(d, t, 0.09, 1.9, 'bandpass', 1150 * k);
+    this._tono(d, t, 0.09, 1.2, 'triangle', 220 * k, 60, 0.001);
   }
 
-  /** Manejo del arma: sacar, guardar, recarga y gatillo en seco. */
-  arma(que) {
+  /** Manejo del arma: sacar, guardar, gatillo en seco y la recarga de cada una. */
+  arma(que, cual = 'glock') {
     if (!this.ctx || this._muestra('armas', que, this.maestro, 0.9)) return;
-    const t = this.ctx.currentTime, d = this.maestro, clic = (s, f, v) => { this._golpeRuido(d, t + s, 0.03, v, 'bandpass', f); this._tono(d, t + s, 0.025, v * 0.25, 'square', f * 0.5); };
-    if (que === 'seco') clic(0, 3400, 0.4);
-    else if (que === 'recarga') { clic(0.08, 2100, 0.4); clic(0.55, 1500, 0.55); clic(0.88, 2700, 0.5); clic(0.97, 3600, 0.6); }
-    else { this._golpeRuido(d, t, 0.12, 0.14, 'lowpass', 1500); if (que === 'sacar') { clic(0.14, 2600, 0.42); clic(0.21, 3500, 0.5); } }
+    this._toca(que === 'recarga' ? `recarga_${cual}` : que, this.maestro, 0.5);
   }
+
+  /** Una bala que pasó cerca de la cabeza. */
+  silbido(pos) { if (this.ctx) this._toca('silbido', this._en(pos), 1.2, 0.85 + Math.random() * 0.4); }
 
   // ───────── Vida diaria ─────────
   destapar() { if (this.ctx) { const t = this.ctx.currentTime, d = this.maestro; this._golpeRuido(d, t, 0.03, 0.5, 'bandpass', 3600); this._golpeRuido(d, t + 0.02, 0.35, 0.16, 'highpass', 5200); for (const s of [0.6, 0.85, 1.1]) this._tono(d, t + s, 0.1, 0.14, 'sine', 190, 320); } }
@@ -407,13 +421,8 @@ export class Audio {
     if (this.andado > (v < 3.2 ? 0.78 : 1.45)) { this.andado = 0; this._paso(casa ? 'casa' : piso, jugador.agachado ? 0.25 : v > 4 ? 1 : 0.6); }
   }
 
-  /** Bala contra lata. */
-  impacto(pos) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime, d = this._en(pos);
-    this._golpeRuido(d, t, 0.06, 0.7, 'bandpass', 3100);
-    this._tono(d, t, 0.16, 0.3, 'square', 1500, 520);
-  }
+  /** Bala contra 'lata', 'pared' o 'cuerpo'. */
+  impacto(pos, que = 'lata') { if (this.ctx && this._lejos(pos) < 60) this._toca(que, this._en(pos), que === 'cuerpo' ? 1.2 : 0.8, 0.9 + Math.random() * 0.25); }
 
   /** Pitazo de la voz de alto. */
   alto(pos) {
@@ -426,9 +435,7 @@ export class Audio {
   _alarma(dt, pos) {
     if ((this.pendAlarma = (this.pendAlarma ?? 0) - dt) > 0) return;
     this.pendAlarma = 0.5;
-    const t = this.ctx.currentTime, d = this._en(pos, 0.5);
-    this._tono(d, t, 0.22, 0.5, 'square', 1250, 1250, 0.01);
-    this._tono(d, t + 0.25, 0.22, 0.5, 'square', 930, 930, 0.01);
+    this._toca('alarma', this._en(pos, this.ligero ? 0 : 0.4), 0.9);
   }
 
   corneta(pos, moto) {
@@ -454,7 +461,7 @@ export class Audio {
     if ((this.pend += dt) < (this.ligero ? 0.048 : 0.031)) return;
     dt = this.pend;
     this.pend = 0;
-    const J = jugador.pos, L = c.listener, fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+    const J = this.oye = jugador.pos, L = c.listener, fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     if (L.positionX) {
       L.positionX.value = J.x; L.positionY.value = 1.6; L.positionZ.value = J.z;
       L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz;
@@ -466,13 +473,25 @@ export class Audio {
     this.motor.seguir(v);
     ir(this.caucho.vol.gain, !v ? 0 : Math.max(v.derrapando * 0.3, v.ctrl.mano && (v.rapidez > 5 || v.ctrl.gas > 0) ? 0.16 : 0));
     if (v) ir(this.caucho.f.frequency, 1100 + v.rapidez * 25);
+    this.miVel = v ? v.vel : jugador.vel;
     this._vecinos(vehiculos, J);
     if (ambiente) this._ambiente(dt, { J, ...ambiente });
 
-    const cerca = patrullas.filter((p) => !p.retira).sort((a, b) => (a.d ?? 99) - (b.d ?? 99));
+    const cerca = patrullas.filter((p) => !p.retira).sort((a, b) => this._lejos(a.v.pos) - this._lejos(b.v.pos));
+    const vj = v ? v.vel : jugador.vel;
     this.sirenas.forEach((s, i) => {
-      ir(s.vol.gain, cerca[i] ? 0.34 : 0, 0.12);
-      if (cerca[i]) this._ubicar(s.pan, cerca[i].v.pos);
+      const p = cerca[i], larga = s.fuentes.sirena_larga, corta = s.fuentes.sirena_corta;
+      if (!larga || !corta) return;
+      const l = p ? this._lejos(p.v.pos) : 99;
+      if (p) s.corta = l < (s.corta ? 30 : 22);
+      ir(larga.vol.gain, p && !s.corta ? 0.4 : 0, 0.12);
+      ir(corta.vol.gain, p && s.corta ? 0.3 : 0, 0.12);
+      if (!p) return;
+      this._ubicar(s.pan, p.v.pos);
+      ir(s.filtro.frequency, l > 60 ? 1500 : 5000, 0.3); // de lejos llega apagada
+      const D = this._doppler(p.v, J, vj);
+      ir(larga.f.playbackRate, larga.ritmo * D, 0.08);
+      ir(corta.f.playbackRate, corta.ritmo * D, 0.08);
     });
 
     // Cada canción que suena es un MP3 descomprimiéndose: en el teléfono, solo las dos más cercanas
@@ -484,13 +503,19 @@ export class Audio {
   /** Los dos vehículos ajenos más cercanos también se oyen; cada voz se queda con el suyo mientras siga cerca. */
   _vecinos(vehiculos, J) {
     const dist = (v) => Math.hypot(v.pos.x - J.x, v.pos.z - J.z);
-    const lista = (this.ajenos.length ? [...vehiculos.lista, ...this.ajenos] : vehiculos.lista).filter((v) => (v.conductor === 'npc' || v.conductor === 'policia') && dist(v) < 45).sort((a, b) => dist(a) - dist(b)).slice(0, 2);
+    const lista = (this.ajenos.length ? [...vehiculos.lista, ...this.ajenos] : vehiculos.lista).filter((v) => (v.conductor === 'npc' || v.conductor === 'policia' || v.conductor === 'rival') && dist(v) < 45).sort((a, b) => dist(a) - dist(b)).slice(0, 2);
     for (const voz of this.vecinos) if (!lista.includes(voz.v)) voz.v = null;
     for (const v of lista) {
       if (this.vecinos.some((voz) => voz.v === v)) continue;
       const libre = this.vecinos.find((voz) => !voz.v);
       if (libre) libre.v = v;
     }
-    for (const voz of this.vecinos) voz.seguir(voz.v, 0.8);
+    for (const voz of this.vecinos) voz.seguir(voz.v, 0.8, voz.v ? this._doppler(voz.v, J, this.miVel) : 1);
+  }
+
+  /** Lo que viene suena más agudo y lo que se va, más grave. */
+  _doppler(v, J, vj) {
+    const dx = v.pos.x - J.x, dz = v.pos.z - J.z, d = Math.hypot(dx, dz) || 1;
+    return 343 / (343 + clamp(((v.vel.x - (vj?.x ?? 0)) * dx + (v.vel.z - (vj?.z ?? 0)) * dz) / d, -45, 45));
   }
 }

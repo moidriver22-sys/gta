@@ -16,6 +16,7 @@ export class Jugador {
     this.escena = escena;
     this.genero = generoGuardado();
     this.poli = false; // de turno en PoliCarabobo, ver turno.js
+    this.asiento = 0;
     this.colgado = []; // lo que lleva en la espalda
     this.pj = persona(this.genero);
     this.efecto = { mareo: 0, chispa: 0, bajon: 0 }; // los pone consumo.js
@@ -33,7 +34,7 @@ export class Jugador {
     this.poli = poli;
     for (const o of this.colgado) pj.torso.add(o); // three lo saca solo del cuerpo anterior
     pj.armar(antes.arma);
-    if (v) { v.bajar(); v.sentar(pj); } else { this.escena.remove(antes.grupo); this.escena.add(pj.grupo); this._colocar(); }
+    if (v && this.asiento) { v.quitarAtras(antes); v.sentarAtras(this.asiento, pj); } else if (v) { v.bajar(); v.sentar(pj); } else { this.escena.remove(antes.grupo); this.escena.add(pj.grupo); this._colocar(); }
     liberar(antes.grupo);
   }
 
@@ -63,10 +64,26 @@ export class Jugador {
   }
 
   get enVehiculo() { return !!this.vehiculo; }
+  /** ¿Va al volante? De pasajero también tiene `vehiculo`, pero no lo maneja. */
+  get maneja() { return !!this.vehiculo && !this.asiento; }
   get rapidez() { return this.vehiculo ? this.vehiculo.rapidez : Math.hypot(this.vel.x, this.vel.z); }
 
-  subir(v) {
+  /** De pasajero en el puesto `i` de un vehículo que maneja otro de la sala. */
+  subirAtras(v, i) {
+    if (this.vehiculo) this._soltar();
     this.vehiculo = v;
+    this.asiento = i;
+    this.accion = this.salva = null;
+    this.agachado = this.apuntando = this.porBajar = false;
+    this.pj.trago.visible = false;
+    v.sentarAtras(i, this.pj);
+    this.pos.copy(v.pos);
+  }
+
+  subir(v) {
+    if (this.vehiculo) this._soltar();
+    this.vehiculo = v;
+    this.asiento = 0; // 0: maneja; 1, 2…: de pasajero
     v.conductor = 'jugador';
     v.soltarControles();
     this.accion = this.salva = null;
@@ -79,23 +96,25 @@ export class Jugador {
 
   _soltar() {
     const v = this.vehiculo;
-    v.bajar();
-    v.conductor = null;
-    v.soltarControles();
+    if (this.asiento) v.quitarAtras(this.pj);
+    else { this.ultimoV = v; v.bajar(); v.conductor = null; v.soltarControles(); }
     this.vehiculo = null;
+    this.asiento = 0;
+    this.pj.tiro = null;
     this.pj.grupo.visible = true;
     this.escena.add(this.pj.grupo);
     return v;
   }
 
-  bajar(mundo) {
+  /** aLaFuerza: lo sacan aunque vaya rodando o no haya espacio. */
+  bajar(mundo, aLaFuerza = false) {
     const v = this.vehiculo;
-    if (v.rapidez > 7) return false; // muy rápido para bajarse
+    if (v.rapidez > 7 && !aLaFuerza) return false; // muy rápido para bajarse
     const s = Math.sin(v.rumbo), k = Math.cos(v.rumbo), l = v.esp.radio + 0.55, f = v.esp.largo / 2 + 0.6;
     // Izquierda, derecha, atrás o adelante: el primer lado con espacio
     const p = [[k * l, -s * l], [-k * l, s * l], [-s * f, -k * f], [s * f, k * f]]
       .map(([a, b]) => [v.pos.x + a, v.pos.z + b])
-      .find(([x, z]) => !mundo.colisiones.circulo(x, z, RADIO) && mundo.vehiculos.lista.every((o) => o === v || o.distancia(x, z) > RADIO));
+      .find(([x, z]) => !mundo.colisiones.circulo(x, z, RADIO) && mundo.vehiculos.lista.every((o) => o === v || o.distancia(x, z) > RADIO)) ?? (aLaFuerza ? [v.pos.x, v.pos.z] : null);
     if (!p) return false;
     const { x, z } = v.vel;
     this._soltar();
@@ -133,6 +152,7 @@ export class Jugador {
     this.herida = Math.max(0, this.herida - dt * 1.8);
     this.aSalvo += dt;
     if (this.aSalvo > 6) this.vida = Math.min(100, this.vida + 9 * dt);
+    if (this.vehiculo && this.asiento) { this.porBajar = false; return; } // maneja otro
     if (this.vehiculo) {
       const c = this.vehiculo.ctrl;
       c.provocar = entrada.tecla('KeyR');
@@ -285,17 +305,18 @@ export class Camara {
     } else this.quieto += dt;
 
     let dist = jugador.adentro ? 3.4 : 4.3, alto = jugador.agachado && !v ? 1.1 : 1.55, fov = 62;
-    this.hombro = damp(this.hombro ?? 0, jugador.apuntando ? 0.62 : 0, 12, dt);
+    this.hombro = damp(this.hombro ?? 0, jugador.apuntando ? (v ? 0.9 : 0.62) : 0, 12, dt);
     const sigilo = jugador.agachado && !v && !jugador.adentro;
     if (sigilo) { dist = 3.5; fov = 57; } // agachado la cámara se pega y va más quieta
-    if (jugador.apuntando) { dist = 2.5; alto = jugador.agachado ? 1.2 : 1.68; fov = 52; }
+    if (jugador.apuntando && !v) { dist = 2.5; alto = jugador.agachado ? 1.2 : 1.68; fov = 52; }
     if (v) {
       const r = v.rapidez;
       dist = (v.esMoto ? 5 : 6.6) + r * 0.05;
       alto = v.esMoto ? 1.45 : 1.55;
       fov = 62 + clamp(r / 32, 0, 1) ** 1.3 * 18;
       alto -= clamp(r / 32, 0, 1) * 0.25; // a fondo se baja un poco: se siente más la velocidad
-      if (this.quieto > 1.1 && r > 2) {
+      if (jugador.apuntando) { dist = v.esMoto ? 3.6 : 5; alto = v.esMoto ? 1.75 : 2.1; fov = 56; } // por encima del hombro del que va tirando
+      else if (this.quieto > 1.1 && r > 2) {
         const atras = v.adelante() < -1 ? Math.PI : 0;
         // Mira hacia donde se mueve de verdad: en los derrapes se ve el vehículo de lado
         const rumbo = atras ? v.rumbo + atras : v.rumbo + clamp(angulo(Math.atan2(v.vel.x, v.vel.z) - v.rumbo), -0.7, 0.7) * 0.5;

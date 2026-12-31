@@ -49,7 +49,7 @@ export class Efectos {
     // Trazas de bala: cruces finas que duran un par de cuadros
     const geo = new THREE.PlaneGeometry(0.035, 1).rotateX(Math.PI / 2), brasa = new THREE.MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
     const fuego = new THREE.MeshBasicMaterial({ color: 0xffd271 });
-    this.balas = Array.from({ length: 14 }, () => {
+    this.balas = Array.from({ length: 24 }, () => {
       const traza = new THREE.Group(), otra = new THREE.Mesh(geo, brasa), boca = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), fuego);
       otra.rotation.z = Math.PI / 2;
       traza.add(new THREE.Mesh(geo, brasa), otra);
@@ -104,8 +104,13 @@ export class Efectos {
     for (let i = 0; i < n / 3; i++) this.emitir(x, y, z, { tam: 0.35, color: 0xb9aea2, caos: 1.5 });
   }
 
-  /** Fogonazo en (x,y,z) y traza hasta (bx,by,bz). */
-  disparo(x, y, z, bx, by, bz) {
+  /** Le dieron a alguien: salpica corto y oscuro, y se distingue de la pared. */
+  herida(x, y, z) {
+    for (let i = this.ligero ? 2 : 0; i < 5; i++) this.emitir(x, y, z, { vy: 1, tam: 0.05, crece: 0.6, vida: 0.4, caos: 1.7, gravedad: 7, color: 0x9c1f18 });
+  }
+
+  /** Fogonazo en (x,y,z) y traza hasta (bx,by,bz). Con humo = false, solo la traza: los demás perdigones. */
+  disparo(x, y, z, bx, by, bz, humo = true) {
     const b = this.balas[this.iB];
     this.iB = (this.iB + 1) % this.balas.length;
     b.traza.position.set((x + bx) / 2, (y + by) / 2, (z + bz) / 2);
@@ -114,9 +119,10 @@ export class Efectos {
     b.boca.position.set(x, y, z);
     b.boca.rotation.set(Math.random() * 3, Math.random() * 3, 0);
     b.boca.scale.setScalar(0.8 + Math.random() * 0.7);
-    b.traza.visible = b.boca.visible = true;
+    b.traza.visible = true;
+    b.boca.visible = humo;
     b.vida = 0.07;
-    this.emitir(x, y, z, { tam: 0.09, crece: 2.5, vida: 0.35, vy: 0.5, caos: 0.3, color: 0xcfcac2 });
+    if (humo) this.emitir(x, y, z, { tam: 0.09, crece: 2.5, vida: 0.35, vy: 0.5, caos: 0.3, color: 0xcfcac2 });
   }
 
   /** Bala contra pared o piso. */

@@ -64,7 +64,7 @@ export const CATALOGO = {
   pickup: {
     tipo: 'carro',
     variantes: [{ nombre: 'Hilux', color: 0xe9e7e0 }, { nombre: 'Silverado', color: 0x7a1f1c }, { nombre: 'Cheyenne', color: 0x24344a }, { nombre: 'Hilux', color: 0x8d9296 }],
-    vmax: 31, acel: 11.5, freno: 23, giro: 1.95, agarre: 5.6, derrape: 1.1, masa: 1850, radio: 0.94, largo: 5.1, susp: 0.7, alto: 1.75,
+    vmax: 31, acel: 11.5, freno: 23, giro: 1.95, agarre: 5.6, derrape: 1.1, masa: 1850, radio: 0.94, largo: 5.1, susp: 0.7, alto: 1.75, tolva: [1.6, -1.05],
     asiento: [0.6, 0.1], motor: 'carro', marchas: 5,
     armar: (col) => pickup(col),
   },
@@ -144,7 +144,7 @@ export const CATALOGO = {
   patrullon: {
     tipo: 'carro', oculto: true,
     variantes: [{ nombre: 'Pick-up PoliCarabobo', color: 0xf4f3ee }],
-    vmax: 32, acel: 13, freno: 26, giro: 2.2, agarre: 6.2, derrape: 1.2, masa: 1950, radio: 0.94, largo: 5.1, susp: 0.7, alto: 1.8,
+    vmax: 32, acel: 13, freno: 26, giro: 2.2, agarre: 6.2, derrape: 1.2, masa: 1950, radio: 0.94, largo: 5.1, susp: 0.7, alto: 1.8, tolva: [1.6, -1.25],
     asiento: [0.6, 0.1], motor: 'carro', marchas: 5,
     armar(col) {
       const p = pickup(col, {
@@ -255,6 +255,20 @@ const PISOS = {
 };
 const ENDURO = 0.55; // las motos altas (KLR, DR) pierden solo una parte en la tierra
 
+/**
+ * Puestos además del que maneja: [x, y, z, a la vista]. +x es la izquierda. En los carros van detrás del papel ahumado y el
+ * lugar solo dice por qué ventana disparan; en la tolva de las pick-up y en las motos se ven.
+ */
+const ATRAS = (e) => {
+  const [y, z] = e.asiento;
+  if (e.tipo === 'moto') return e.motor === 'bici' ? [] : [[0, y + 0.05, z - 0.45, true]];
+  const ancho = e.radio * 0.5, L = [[-ancho, y, z, false]];
+  if (e.tolva) return [...L, [ancho, e.tolva[0], e.tolva[1], true], [-ancho, e.tolva[0], e.tolva[1] - 0.25, true], [0, e.tolva[0], e.tolva[1] - 0.8, true]];
+  for (const fila of e.largo > 5.2 ? [0.9, 1.9] : [0.85]) L.push([ancho, y, z - fila, false], [-ancho, y, z - fila, false]);
+  return L;
+};
+for (const e of Object.values(CATALOGO)) e.atras = ATRAS(e);
+
 export class Vehiculo {
   constructor(modelo, x, z, rumbo = 0, variante = 0) {
     const e = CATALOGO[modelo];
@@ -271,6 +285,8 @@ export class Vehiculo {
     this.ctrl = CONTROL();
     this.conductor = null; // 'jugador' | 'npc' | 'policia' | null
     this.jinete = null; // Personaje visible sobre la moto
+    this.atras = []; // pasajeros por puesto: Personaje o nada (ver ATRAS)
+    this.nAtras = 0;
     this.robado = false;
     this.vida = 100; // lo que aguanta de bala
     this.giro = 0;
@@ -328,9 +344,60 @@ export class Vehiculo {
     }
   }
 
+  /** Primer puesto libre (1, 2…) para un pasajero, o 0 si va lleno. */
+  puestoLibre() { for (let i = 0; i < this.esp.atras.length; i++) if (!this.atras[i]) return i + 1; return 0; }
+
+  /** Sienta a `pj` de pasajero en el puesto `i` (desde 1). */
+  sentarAtras(i, pj) {
+    const [x, y, z, ve] = this.esp.atras[i - 1];
+    this.atras[i - 1] = pj;
+    this.nAtras++;
+    pj.atras = true;
+    pj.grupo.removeFromParent();
+    pj.grupo.position.set(x, y - 0.88, z);
+    pj.grupo.rotation.set(0, 0, 0);
+    this.gMod.add(pj.grupo);
+    pj.grupo.visible = ve;
+    pj.malla.skeleton.fijo = false;
+  }
+
+  /** Lo baja del puesto. Quien lo llame lo pone de nuevo en la calle. */
+  quitarAtras(pj) {
+    const i = this.atras.indexOf(pj);
+    if (i < 0) return;
+    this.atras[i] = null;
+    this.nAtras--;
+    pj.atras = false;
+    pj.tiro = null;
+    pj.grupo.removeFromParent();
+    pj.grupo.visible = true;
+  }
+
+  /** Mueve a los pasajeros que se ven. */
+  _posarAtras(dt) {
+    for (let i = 0; i < this.atras.length; i++) {
+      const pj = this.atras[i];
+      if (!pj || !this.esp.atras[i][3]) continue;
+      if (this.esMoto) pj.montar(dt, 0.14); else pj.enTolva(dt);
+    }
+  }
+
+  /** De dónde sale el tiro del puesto `i` (0: el que maneja) cuando apunta hacia `yaw`. Escribe en `o`. */
+  boca(i, yaw, o) {
+    const s = Math.sin(this.rumbo), k = Math.cos(this.rumbo), q = i ? this.esp.atras[i - 1] : [this.esMoto ? 0 : this.esp.radio * 0.5, 0, this.esp.asiento[1], this.esMoto];
+    const alto = i && this.esp.tolva && q[3] ? 2.1 : this.esMoto ? 1.42 : (this.esp.alto ?? 1.45) - 0.3;
+    // Por la ventana de su lado; el que va a la vista, desde donde está sentado
+    const x = q[3] ? q[0] : Math.sign(q[0] || 1) * (this.esp.radio + 0.12), fuera = q[3] ? 0.62 : 0.25;
+    o.x = this.pos.x + k * x + s * q[2] + Math.sin(yaw) * fuera;
+    o.y = this.pos.y + alto;
+    o.z = this.pos.z - s * x + k * q[2] + Math.cos(yaw) * fuera;
+    return o;
+  }
+
   /** Potencia que le queda al motor. */
   get fuerza() { return this.vida <= 0 ? 0 : this.vida < 45 ? 0.45 + this.vida / 82 : 1; }
-  balear(dano) { this.vida = Math.max(0, this.vida - dano); }
+  /** dureza: el camión del convoy aguanta varias veces más que un carro. */
+  balear(dano) { this.vida = Math.max(0, this.vida - dano / (this.dureza ?? 1)); }
 
   _subiendo(dt) {
     const u = this.sube, j = this.jinete;
@@ -457,6 +524,7 @@ export class Vehiculo {
     if (this.grupo.visible) this.colocar();
     this._motor(dt, vf);
     if (this.sube) this._subiendo(dt);
+    if (this.nAtras) this._posarAtras(dt);
     this.jinete?.montar(dt, 0.12 + clamp(rap / e.vmax, 0, 1) * 0.3 - this.caballito * 0.35, this.modelo === 'bici' ? (this.pedal = (this.pedal ?? 0) + (c.gas > 0 ? Math.max(1.5, rap) : 0) * 1.6 * dt) : null);
 
     if (this.vida < 60 && Math.random() < (this.vida < 25 ? 20 : 8) * dt) { // motor picado a tiros
@@ -572,6 +640,7 @@ export class Vehiculos {
   }
 
   quitar(v) {
+    for (const pj of v.atras) if (pj) v.quitarAtras(pj);
     this.lista = this.lista.filter((o) => o !== v);
     this.escena.remove(v.grupo);
     liberar(v.grupo);
@@ -581,7 +650,7 @@ export class Vehiculos {
   cercano(x, z, max = 2.3) {
     let mejor = null, dm = max;
     for (const v of this.lista) {
-      if (v.conductor === 'policia' || v.conductor === 'jugador') continue;
+      if (v.conductor === 'policia' || v.conductor === 'jugador' || v.conductor === 'rival') continue;
       if (Math.abs(v.pos.x - x) + Math.abs(v.pos.z - z) > 14) continue;
       const d = v.distancia(x, z);
       if (d < dm) { dm = d; mejor = v; }

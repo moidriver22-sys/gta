@@ -84,7 +84,7 @@ export class Puestos {
     const p = this.lista.find((o) => Math.min(Math.hypot(o.frente.x - J.pos.x, o.frente.z - J.pos.z), Math.hypot(o.atras.x - J.pos.x, o.atras.z - J.pos.z)) < 1.8);
     if (!p) return null;
     if (!p.abierto) return { d: 1.2, texto: `${p.nombre}: abre a las ${hora(p.abre[0])}`, hacer: () => {} };
-    if (policia.estrellas > 0) return { d: 1.2, texto: `${p.dueno}: «Así no me traigas problemas»`, hacer: () => {} };
+    if (policia.conmigo) return { d: 1.2, texto: `${p.dueno}: «Así no me traigas problemas»`, hacer: () => {} };
     return { d: 1.2, texto: `Trabajar en ${p.nombre}`, hacer: () => this._abrir(p) };
   }
 
@@ -178,7 +178,7 @@ export class Puestos {
     const e = this.pedido;
     if (e && (e.queda -= dt) <= 0) { this.pedido = null; this.ui.aviso('Se enfrió el pedido: no te pagaron'); }
     if (!this.abierto) return;
-    if (entrada.pulsada('Escape') || entrada.pulsada('KeyF') || mundo.policia.estrellas > 0) { this.cerrar(); return; }
+    if (entrada.pulsada('Escape') || entrada.pulsada('KeyF') || mundo.policia.conmigo) { this.cerrar(); return; }
     for (const i of [0, 1, 2, 3]) if (entrada.pulsada(`Digit${i + 1}`)) { this._tocar(String(i)); if (!this.abierto) return; }
     const t = this.turno;
     if (!t) return;

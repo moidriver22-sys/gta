@@ -88,14 +88,15 @@ export class VozMotor {
     this.cuerpo.gain.value = p.cuerpo[1];
   }
 
-  seguir(v, volumen = 1) {
+  /** tono: 1 parado; algo más si viene, algo menos si se aleja. */
+  seguir(v, volumen = 1, tono = 1) {
     const t = this.ctx.currentTime, ir = (p, x, k = 0.04) => this.audio._ir(p, x, k);
     if (!v) { ir(this.vol.gain, 0, 0.09); this.gasPrevio = false; return; }
     const nombre = v.esp.motor, p = PERFILES[nombre], datos = this.audio.lazos[nombre];
     if (this.nombre !== nombre || this.lazo !== datos.lazo) this._poner(nombre);
     const gas = v.ctrl.gas > 0 && v.corte <= 0, rpm = clamp(v.rpm, 0, 1.1), vel = datos.deArchivo ? p.velArchivo : p.vel;
     const tiembla = rpm < 0.06 ? 1 + Math.sin(t * 9) * 0.025 : 1; // ralentí que respira
-    ir(this.fuente.playbackRate, lerp(vel[0], vel[1], rpm) * tiembla, 0.03);
+    ir(this.fuente.playbackRate, lerp(vel[0], vel[1], rpm) * tiembla * tono, 0.03);
     ir(this.filtro.frequency, lerp(p.filtro[0], p.filtro[1], clamp(rpm * 0.65 + (gas ? 0.35 : 0), 0, 1)));
     ir(this.vol.gain, volumen * lerp(p.vol[0], p.vol[1], clamp(rpm * 0.5 + (gas ? 0.5 : 0), 0, 1)));
     if (this.pan) this.audio._ubicar(this.pan, v.pos);

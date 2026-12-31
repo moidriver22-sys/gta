@@ -32,6 +32,8 @@ export class Entrada {
       if (e.button === 0 && !this.suelto) { this.nuevas.add('Clic'); this.teclas.add('Clic'); }
     });
     addEventListener('mouseup', (e) => { this.boton[e.button] = false; if (e.button === 0) this.teclas.delete('Clic'); });
+    // La rueda cambia de arma; un panel táctil manda decenas de avisos por gesto, así que cuenta uno cada tanto
+    lienzo.addEventListener('wheel', (e) => { if (!this.activa || Math.abs(e.deltaY) < 4 || e.timeStamp - (this.rodo ?? 0) < 160) return; this.rodo = e.timeStamp; this.nuevas.add(e.deltaY > 0 ? 'Rueda' : 'RuedaAtras'); }, { passive: true });
     lienzo.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 

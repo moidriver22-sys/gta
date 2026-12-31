@@ -115,6 +115,9 @@ kbd { font: inherit; font-size: 12px; display: inline-block; min-width: 22px; pa
 .mira { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border: 2px solid rgb(255 243 218 / 0.75); border-radius: 50%; display: none; transition: transform 0.12s ease-out; box-shadow: 0 0 0 1px rgb(27 21 18 / 0.5); }
 .mira.visible { display: block; }
 .mira.fina { transform: scale(0.55); }
+.mira::before { content: ''; position: absolute; inset: -7px; opacity: 0; background: linear-gradient(45deg, transparent 46%, currentColor 46% 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, currentColor 46% 54%, transparent 54%); color: #fff; -webkit-mask: radial-gradient(circle, transparent 38%, #000 40%); mask: radial-gradient(circle, transparent 38%, #000 40%); }
+.mira.pego::before { opacity: 1; }
+.mira.cayo::before { opacity: 1; color: #ff4a36; }
 .mira i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--crema); }
 .medidor { position: absolute; left: 50%; bottom: 25%; width: 240px; height: 16px; margin-left: -120px; background: var(--panel); border: 2px solid var(--tinta); border-radius: 8px; overflow: hidden; display: none; }
 .medidor.visible { display: block; }
@@ -211,6 +214,9 @@ button { touch-action: none; }
 .racimo .recargar, .racimo .corneta { grid-area: 1 / 1; }
 .racimo .caballito { grid-area: 1 / 2; }
 .racimo .subir { grid-area: 1 / 3; }
+.racimo .cambiar { grid-area: 1 / 2; }
+.al-volante .racimo .cambiar { grid-area: 1 / 1; }
+.al-volante .racimo .fuego { grid-area: 2 / 1; }
 .racimo .gas { background: rgb(28 111 91 / 0.72); }
 .racimo .fuego, .racimo .freno { background: rgb(179 38 30 / 0.7); }
 .racimo .on { border-color: var(--sol); background: rgb(120 84 10 / 0.85); }
@@ -388,6 +394,7 @@ button { touch-action: none; }
 .con-tactil .voz p { font-size: 12px; }
 .con-tactil .voz kbd { display: none; }
 .con-tactil .calor:has(.escondite.visible) ~ .voz { top: calc(100px + env(safe-area-inset-top)); }
+@media (orientation: landscape) { .con-tactil .calor:has(.escondite.visible) ~ .voz p { display: none; } } /* si no, tapa los botones de arriba */
 @media (orientation: portrait) { .con-tactil .voz, .con-tactil .calor:has(.escondite.visible) ~ .voz { top: calc(160px + env(safe-area-inset-top)); } }
 
 .portada .opciones .amigos { background: #1c6f5b; }
@@ -448,7 +455,8 @@ button { touch-action: none; }
 .movidas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); display: none; grid-template-rows: auto minmax(0, 1fr); padding: 14px 16px; border-radius: 14px; background: #2a201a; pointer-events: auto; z-index: 4; }
 .movidas.visible { display: grid; }
 .movidas header { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-.movidas .lengua { display: flex; gap: 6px; }
+.movidas .lengua { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.movidas .lengua button { flex: none; }
 .movidas button { font: inherit; font-weight: 700; font-size: 15px; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 8px; color: var(--crema); background: #4a3a30; cursor: pointer; touch-action: manipulation; }
 .movidas button:hover { background: #5d4a3d; }
 .movidas button:disabled { opacity: 0.45; cursor: default; }
