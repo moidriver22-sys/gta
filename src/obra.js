@@ -107,6 +107,17 @@ export class Obra {
     return this;
   }
 
+  /** Ejecuta `f` sin que lo construido quede en el mundo (pero gastando el mismo azar): así se quita algo sin mover lo demás. */
+  aparte(f) {
+    const k = ['trozos', 'capas', 'puertas', 'faroles', 'mangos', 'cables', 'escena', 'col'], antes = k.map((n) => this[n]), base = this.ctx.base.clone();
+    Object.assign(this, { trozos: new Map(), puertas: [], faroles: [], mangos: [], cables: [], escena: { add() {} }, col: { agregar() {} } });
+    this.en(base.elements[12], base.elements[14]);
+    this.ctx.base.copy(base);
+    f();
+    k.forEach((n, i) => { this[n] = antes[i]; });
+    this.ctx.base.copy(base);
+  }
+
   /** Ejecuta `f` con el origen corrido (dx, dz) y girado respecto al actual. */
   dentro(dx, dz, giro, f) {
     const b = this.ctx.base.clone();
@@ -175,7 +186,7 @@ function techoHueco(h, x) {
 }
 
 /** Franja de muro entre x0..x1 y alturas a..b (sobre `y`), dejando los huecos abiertos. */
-function franja(o, mat, color, x0, x1, y, a, b, z, g, huecos) {
+export function franja(o, mat, color, x0, x1, y, a, b, z, g, huecos) {
   const trozo = (u0, u1, v0, v1) => { if (u1 - u0 > 0.01 && v1 - v0 > 0.01) o.p(mat, u1 - u0, v1 - v0, g, (u0 + u1) / 2, y + (v0 + v1) / 2, z - g / 2, color); };
   let x = x0;
   for (const h of [...huecos].sort((p, q) => p.x - q.x)) {
@@ -206,10 +217,10 @@ function palo(o, x, y0, y1, z, g, color) {
 
 const torno = (p, n) => new THREE.LatheGeometry(p.map(([a, b]) => new THREE.Vector2(a, b)), n);
 const BALAUSTRE = torno([[0.05, 0], [0.05, 0.08], [0.035, 0.14], [0.075, 0.3], [0.03, 0.54], [0.05, 0.62], [0.05, 0.7]], 6);
-const COLUMNA = torno([[0.2, 0], [0.2, 0.08], [0.14, 0.14], [0.19, 0.32], [0.13, 0.72], [0.15, 0.86], [0.21, 0.92], [0.21, 1]], 10);
+export const COLUMNA = torno([[0.2, 0], [0.2, 0.08], [0.14, 0.14], [0.19, 0.32], [0.13, 0.72], [0.15, 0.86], [0.21, 0.92], [0.21, 1]], 10);
 
 /** Lo que va dentro de cada hueco. (o, h, y, z, color, r) */
-const RELLENOS = {
+export const RELLENOS = {
   nada() {},
   barras(o, h, y, z, color = 0xf1eee6) {
     const n = Math.max(2, Math.round(h.w / 0.16));
@@ -321,12 +332,12 @@ export function tanque(o, r, x, y, z) {
 }
 
 /** Columna de concreto con las cabillas al aire, esperando el piso que falta. */
-function cabillas(o, x, y, z, alto = 0.6) {
+export function cabillas(o, x, y, z, alto = 0.6) {
   o.p('bloque', 0.28, alto, 0.28, x, y + alto / 2, z, 0xd8d2c8);
   for (const [a, b] of [[-0.09, -0.09], [0.09, -0.09], [0.09, 0.09], [-0.09, 0.09]]) o.capas.color.caja(0.02, 0.75, 0.02, x + a, y + alto + 0.37, z + b, 0x7b4a33);
 }
 
-function antena(o, x, y, z) {
+export function antena(o, x, y, z) {
   const c = o.capas.color;
   c.caja(0.04, 0.9, 0.04, x, y + 0.45, z, 0x55504d).cil(0.42, 0.1, 0.12, x, y + 1, z + 0.1, 0xd6d2c8, 14, 1.05);
 }
@@ -446,10 +457,10 @@ export function casa(o, r, { w, prof = 12, pisos, techo = {}, azotea = [], sinCh
 
 // ───────────────────────── Las casas de las fotos ─────────────────────────
 const B = 0xf6f3ec, NEGRO = 0x1f2224, VINO = 0x8c4a48;
-const puerta = (x, tipo = 'puerta', color, w = 0.95, t = 2.15, mas = {}) => ({ x, w, b: 0.02, t, tipo, color, ...mas });
-const vent = (x, w, b, t, tipo, color, mas = {}) => ({ x, w, b, t, tipo, color, ...mas });
+export const puerta = (x, tipo = 'puerta', color, w = 0.95, t = 2.15, mas = {}) => ({ x, w, b: 0.02, t, tipo, color, ...mas });
+export const vent = (x, w, b, t, tipo, color, mas = {}) => ({ x, w, b, t, tipo, color, ...mas });
 /** n huecos iguales repartidos entre a y b. */
-const serie = (a, b, n, sep, f) => Array.from({ length: n }, (_, i) => f(a + ((b - a) * (i + 0.5)) / n, (b - a) / n - sep, i));
+export const serie = (a, b, n, sep, f) => Array.from({ length: n }, (_, i) => f(a + ((b - a) * (i + 0.5)) / n, (b - a) / n - sep, i));
 
 /** Cada función recibe (r, w) y devuelve la descripción de la casa. */
 export const CASAS = {
@@ -695,8 +706,9 @@ const CARAS = { S: 0, E: Math.PI / 2, N: Math.PI, O: -Math.PI / 2 };
  * Hilera de casas con el frente sobre `linea`, vistas de izquierda a derecha por quien las mira desde la calle.
  * cara: hacia dónde miran (S = +Z, N = -Z, E = +X, O = -X). ini/fin: dónde empieza y termina, de izquierda a derecha.
  * lista: ['nombre', ancho, opciones] | { hueco: m } | '*' (rellena con casas al azar).
+ * aberturas: tramos [a, b] que deben quedar libres; las casas que los pisan no se construyen y se devuelve dónde iban.
  */
-export function fila(o, r, cara, linea, ini, fin, lista = ['*'], prof = 12) {
+export function fila(o, r, cara, linea, ini, fin, lista = ['*'], prof = 12, aberturas = []) {
   const giro = CARAS[cara], s = Math.sign(fin - ini), ancho = (e) => (Array.isArray(e) ? e[1] : e.hueco ?? 0);
   const libre = Math.abs(fin - ini) - lista.reduce((t, e) => t + (e === '*' ? 0 : ancho(e)), 0), comodines = lista.filter((e) => e === '*').length;
   const todo = [];
@@ -716,16 +728,20 @@ export function fila(o, r, cara, linea, ini, fin, lista = ['*'], prof = 12) {
     }
   }
   let a = ini;
+  const quitadas = [];
   for (const e of todo) {
-    const w = ancho(e), m = a + (s * w) / 2;
-    if (Array.isArray(e)) {
+    const w = ancho(e), m = a + (s * w) / 2, estorba = aberturas.some(([p, q]) => m + w / 2 > p + 0.01 && m - w / 2 < q - 0.01);
+    const armar = () => {
+      if (!Array.isArray(e)) return;
       if (cara === 'S' || cara === 'N') o.en(m, linea, giro); else o.en(linea, m, giro);
       const d = CASAS[e[0]](r, w, e[2]);
       casa(o, r, { w, prof: e[2]?.prof ?? prof, ...d, ...(e[2]?.plano && { techo: { pretil: 0.25 }, azotea: [] }) });
       d.alrededor?.(o);
-    }
+    };
+    if (estorba) { quitadas.push([m - w / 2, m + w / 2]); o.aparte(armar); } else armar();
     a += s * w;
   }
+  return quitadas;
 }
 
 // ───────────────────────── Vegetación ─────────────────────────

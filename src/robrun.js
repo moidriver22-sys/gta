@@ -18,6 +18,9 @@ export const GOLPES = [
   { nombre: 'Supermercado Catania', x: -62.1, z: 53, paga: [190, 280], riesgo: 2, calor: 2, tarda: 6, alarma: true, pista: 'El de la fachada verde, en Rancho Grande' },
   { nombre: 'Bodega La Esquina', x: -62.4, z: -29.4, paga: [50, 80], riesgo: 1, calor: 1, tarda: 2, pista: 'La del aviso de HIELO, en la avenida' },
   { nombre: 'Las cavas del Muelle Pesquero', x: -38.6, z: -168, paga: [65, 100], riesgo: 1, calor: 1, tarda: 3, pista: 'Al final del muelle. Hay una sola salida' },
+  { nombre: 'La caja de ERRELUZ', x: -48, z: 141.4, paga: [60, 95], riesgo: 1, calor: 1, tarda: 2, pista: 'La ferretería amarilla de la calle principal, detrás de las motos' },
+  { nombre: 'Los rines de la cauchera', x: 23.6, z: 141.4, paga: [75, 115], riesgo: 2, calor: 2, tarda: 3, pista: 'Bajo el toldo negro, en la calle principal' },
+  { nombre: 'La nómina de Hidrocentro', x: 31.5, z: 163.4, paga: [150, 220], riesgo: 2, calor: 2, tarda: 5, alarma: true, pista: 'En el portón azul. La alarma suena apenas empieces' },
 ];
 
 /** Zonas seguras: al llegar escondido bajan las estrellas. */
@@ -26,14 +29,17 @@ export const ZONAS = [
   { nombre: 'El callejón del monte', x: 101, z: 46, r: 6 },
   { nombre: 'El galpón del oeste', x: -122, z: 60, r: 6 },
   { nombre: 'La bajada del sur', x: 40, z: 72, r: 5.5 },
+  { nombre: 'El callejón de los escalones', x: -30, z: 130, r: 4 },
 ];
-/** Donde te esperan con la plata. Cada golpe marca una sola. */
+/** Donde te esperan con la plata. Cada golpe marca una sola. Lo nuevo va al final: el orden es lo que se manda por la red. */
 export const ENTREGAS = [
-  ...ZONAS,
+  ...ZONAS.slice(0, 4),
   { nombre: 'El Malecón', x: -58, z: -134, r: 5 },
   { nombre: 'Playa Quizandal', x: 104, z: -135, r: 5 },
   { nombre: 'El callejón de Rancho Grande', x: -4, z: 63, r: 5 },
   { nombre: 'Calle Los Lanceros', x: -122, z: -72, r: 5 },
+  ZONAS[4],
+  { nombre: 'La redoma', x: 86.5, z: 147.5, r: 5 },
 ];
 const REPOSO = 150; // s antes de que un mismo sitio vuelva a tener algo
 const SUENA = 26; // s que dura la alarma

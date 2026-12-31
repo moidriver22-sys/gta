@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { Malla, crearAzar, texturaCanvas, tono, clamp } from './utils.js';
 import { pisoCancha } from './textures.js';
 import { puertoCabello, despejado } from './puerto.js';
+import { CALZADAS_SUR, CALLEJONES_SUR, RONDAS_SUR, REDUCTORES_SUR, ABERTURAS, Z_VIEJA, Z_SUR, PARQUE, REDOMA, pisoSur, escalon } from './planosur.js';
+import './casassur.js';
+import { barrioSur, rellenarHilera } from './sur.js';
 import { Obra, MEDIDA, Y0, fila, arbol, arbusto, mata, dracaena, cambur, palmera, tendedero, banderines, bandera, silla } from './obra.js';
 
 // ═════════════════════════ Plano de Santa Cruz (metros) ═════════════════════════
@@ -13,7 +16,7 @@ import { Obra, MEDIDA, Y0, fila, arbol, arbusto, mata, dracaena, cambur, palmera
 //   ────────┴── calle del auto lavado (C) ────────────────────────────┴────────┘ remata en la casa azul
 
 /** Superficies por donde se rueda. acera: ancho de la acera que las bordea. */
-export const CALZADAS = [
+const CALZADAS_BASE = [
   { id: 'avenida', x0: -76.5, x1: -63.5, z0: -122.5, z1: 76.5, tipo: 'asfalto', acera: 3 },
   { id: 'oeste', x0: -126.5, x1: -117.5, z0: -122.5, z1: 76.5, tipo: 'asfalto', acera: 2.2 },
   { id: 'malecon', x0: -126.5, x1: 116.5, z0: -126.5, z1: -113.5, tipo: 'asfalto', acera: 2.3, eje: -118 },
@@ -31,10 +34,12 @@ export const CALZADAS = [
   { id: 'bolsa', x0: -14, x1: 52, z0: -3, z1: 15.5, tipo: 'asfalto' },
 ];
 // El extremo oeste de la calle de tierra pega con la cancha: esa franja es más angosta al sur de la bolsa
-CALZADAS.find((c) => c.id === 'tierra').recorte = { x1: 56, z0: 15.5 };
+CALZADAS_BASE.find((c) => c.id === 'tierra').recorte = { x1: 56, z0: 15.5 };
+/** Las de siempre y las de la ampliación al sur (planosur.js). */
+export const CALZADAS = [...CALZADAS_BASE, ...CALZADAS_SUR];
 
 /** Mundo jugable. */
-export const LIMITE = { x0: -143, x1: 126, z0: -161, z1: 93 };
+export const LIMITE = { x0: -143, x1: 126, z0: -161, z1: Z_SUR };
 // El malecón, de la calle al mar: paseo de 22 m, murito con bajadas y playa por la que se puede andar
 const MAR = 126.5; // el paseo empieza en z = -MAR
 const BORDE = MAR + 22; // el murito
@@ -59,15 +64,18 @@ export const LUGARES = {
 export const NODOS = Object.fromEntries(Object.entries({
   a: [-122, -118, 'bf'], b: [-70, -118, 'acg'], c: [-4, -118, 'bdh'], d: [62, -118, 'cei'], e: [112, -118, 'dj'],
   f: [-122, -72, 'agk'], g: [-70, -72, 'bfhl'], h: [-4, -72, 'cgi'], i: [62, -72, 'dhjr'], j: [112, -72, 'eiu'],
-  k: [-122, 20, 'fln'], l: [-70, 20, 'gkow'], w: [-6, 20, 'lm'], m: [62, 20, 'rtw'], r: [62, -35.5, 'im'], n: [-122, 72, 'ko'], o: [-70, 72, 'lnq'],
-  q: [62, 72, 'ost'], s: [112, 72, 'qu'], t: [62, 46, 'mqu'], u: [112, 46, 'jst'],
+  k: [-122, 20, 'fln'], l: [-70, 20, 'gkow'], w: [-6, 20, 'lm'], m: [62, 20, 'rtw'], r: [62, -35.5, 'im'], n: [-122, 72, 'ko'], o: [-70, 72, 'lnqA'],
+  q: [62, 72, 'ostB'], s: [112, 72, 'qu'], t: [62, 46, 'mqu'], u: [112, 46, 'jst'],
+  // Ampliación al sur: calle de tierra (A-B), calle principal (C-D), calle del cerro (E-F) y la redoma
+  A: [-70, 103.75, 'oCB'], B: [62, 103.75, 'qDA'], C: [-70, 155.5, 'ADE'], D: [62, 155.5, 'BCFR'], E: [-70, 209.5, 'CF'], F: [62, 209.5, 'DE'],
+  R: [78, 155.5, 'DPS'], P: [78, 145.5, 'RQ'], Q: [95, 145.5, 'PT'], T: [95, 165.5, 'QS'], S: [78, 165.5, 'RT'],
 }).map(([id, [x, z, v]]) => [id, { id, x, z, vecinos: [...v] }]));
 /** Tramos por los que no pasa el tráfico (la policía sí). */
-export const ANGOSTOS = new Set(['ir', 'ri', 'rm', 'mr']);
+export const ANGOSTOS = new Set(['ir', 'ri', 'rm', 'mr', 'AB', 'BA']);
 
 /** Callejones: centro, sentido y distancia del centro a la calle de cada boca. */
 export const CALLEJONES = [
-  { x: -4, z: 46, eje: 'z', medio: 26 }, { x: -96, z: -26, eje: 'x', medio: 26 }, { x: -37, z: -95, eje: 'z', medio: 23 }, { x: 29, z: -95, eje: 'z', medio: 23 },
+  { x: -4, z: 46, eje: 'z', medio: 26 }, { x: -96, z: -26, eje: 'x', medio: 26 }, { x: -37, z: -95, eje: 'z', medio: 23 }, { x: 29, z: -95, eje: 'z', medio: 23 }, ...CALLEJONES_SUR,
 ];
 const ANCHO_CALLEJON = 3.4;
 /** Punto a `l` metros del centro del callejón, sobre su eje. */
@@ -85,11 +93,12 @@ export const enCancha = (x, z) => Math.abs(x - LUGARES.cancha.x) < LUGARES.canch
 /** Recorridos de los peatones por el medio de las aceras: [x0, x1, z0, z1, cuántos]. */
 export const RONDAS = [
   [-61.9, 54.3, 26.1, 66.3, 4], [-116.4, -78, -66.4, 14, 2], [-116.4, -78, 26.1, 66.3, 2], [-116.4, -78, -112.3, -77.6, 1], [-62, -9.6, -112.3, -77.6, 2],
-  [1.6, 56.4, -112.3, -77.6, 2], [-112, 24, -145.6, -131.2, 5], [10, 54, -40.5, -30.5, 2], [-12, 49, 9.5, 14.5, 3],
+  [1.6, 56.4, -112.3, -77.6, 2], [-112, 24, -145.6, -131.2, 5], [10, 54, -40.5, -30.5, 2], [-12, 49, 9.5, 14.5, 3], ...RONDAS_SUR,
 ];
 
 // Policías acostados: [x, z, sentido en que se cruzan, medio ancho]
-export const REDUCTORES = [[-70, -30, 'z', 6.5], [-70, 48, 'z', 6.5], [-24, 20, 'x', 4.5], [-96, 72, 'x', 4.5], [10, 72, 'x', 4.5], [30, -72, 'x', 4.5], [-122, -30, 'z', 4.5], [-40, -118, 'x', 4.5]];
+const REDUCTORES_BASE = [[-70, -30, 'z', 6.5], [-70, 48, 'z', 6.5], [-24, 20, 'x', 4.5], [-96, 72, 'x', 4.5], [10, 72, 'x', 4.5], [30, -72, 'x', 4.5], [-122, -30, 'z', 4.5], [-40, -118, 'x', 4.5]];
+export const REDUCTORES = [...REDUCTORES_BASE, ...REDUCTORES_SUR];
 
 // ───────────────────────── Colisiones ─────────────────────────
 const CELDA = 14;
@@ -174,17 +183,19 @@ export function calzadaEn(x, z) { // se pregunta por cada persona y carro en cad
   return undefined;
 }
 export const enCalle = (x, z) => calzadaEn(x, z) !== undefined;
+/** Solo las del mapa original: lo que se reparte con azar allá no debe moverse por la ampliación. */
+const calzadaBase = (x, z) => CALZADAS_BASE.find((c) => enCalzada(c, x, z));
 
 /** Qué se pisa: 'asfalto', 'tierra', 'arena', 'pasto' o 'acera'. De esto depende el agarre de los cauchos. */
 export function superficieEn(x, z) {
   if (z < -BORDE) return enMuelle(x, z) ? 'acera' : 'arena';
   const c = calzadaEn(x, z);
-  return c ? c.tipo : z > 79 || (x > 80 && z > -66) ? 'pasto' : 'acera';
+  return c ? c.tipo : z > Z_VIEJA ? pisoSur(x, z) : z > 79 || (x > 80 && z > -66) ? 'pasto' : 'acera';
 }
 
 export function alturaSuelo(x, z) {
   if (z < -BORDE && z > -BORDE - 40) return enMuelle(x, z) ? Y0 : arena(z);
-  if (!enCalle(x, z)) return Y0;
+  if (!enCalle(x, z)) return z > Z_VIEJA ? Y0 + escalon(x, z) : Y0;
   for (let i = 0; i < REDUCTORES.length; i++) {
     const q = REDUCTORES[i], ex = x - q[0], ez = z - q[1], aX = q[2] === 'x', a = aX ? ex : ez, l = aX ? ez : ex;
     if (Math.abs(a) < 0.8 && Math.abs(l) < q[3]) return 0.17 * Math.cos((a / 0.8) * (Math.PI / 2));
@@ -209,9 +220,9 @@ function suelo(o, mat, x0, x1, z0, z1, y, color = 0xffffff) {
 
 /** Todo lo que no es calzada queda a la altura de la acera, con brocal y aceras en los bordes. */
 function terreno(o, r) {
-  const unicos = (a, b) => [...new Set([...CALZADAS.flatMap((c) => [c[a], c[b]]), 56])].sort((p, q) => p - q);
-  const xs = [LIMITE.x0 - 1, ...unicos('x0', 'x1'), LIMITE.x1], zs = [...unicos('z0', 'z1'), LIMITE.z1 + 1];
-  const celda = (i, j) => (i < 0 || j < 0 || i >= xs.length - 1 || j >= zs.length - 1 ? null : calzadaEn((xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2));
+  const unicos = (a, b) => [...new Set([...CALZADAS_BASE.flatMap((c) => [c[a], c[b]]), 56])].sort((p, q) => p - q);
+  const xs = [LIMITE.x0 - 1, ...unicos('x0', 'x1'), LIMITE.x1], zs = [...unicos('z0', 'z1'), Z_VIEJA];
+  const celda = (i, j) => (i < 0 || j < 0 || i >= xs.length - 1 || j >= zs.length - 1 ? null : calzadaBase((xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2));
   const jardin = (x, z) => x > -21 && x < 57 && z > -44 && z < 16;
   for (let i = 0; i < xs.length - 1; i++) {
     for (let j = 0; j < zs.length - 1; j++) {
@@ -219,45 +230,50 @@ function terreno(o, r) {
       o.en(mx, mz);
       o.ctx.base.identity();
       if (c) { suelo(o, c.tipo, x0, x1, z0, z1, 0, c.id === 'bolsa' ? 0xf4f0e8 : 0xffffff); continue; }
-      suelo(o, mx > 80 && mz > -66 ? 'pasto' : jardin(mx, mz) ? 'pasto' : 'tierra', x0, x1, z0, z1, Y0 - 0.01);
-      // Bordes contra una calzada: brocal y acera
-      for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-        const v = celda(i + di, j + dj);
-        if (!v) continue;
-        const enX = dj !== 0, L = enX ? x1 - x0 : z1 - z0, q = enX ? (dj < 0 ? z0 : z1) : di < 0 ? x0 : x1, ad = enX ? -dj : -di, a = v.acera ?? 0;
-        if (a) {
-          const w = Math.min(a, enX ? z1 - z0 : x1 - x0), p = [q, q + ad * w].sort((m, n) => m - n);
-          suelo(o, 'acera', ...(enX ? [x0, x1, ...p] : [...p, z0, z1]), Y0);
+      const abierta = !!calzadaEn(mx, mz); // aquí pasa ahora una calle nueva: se reparte igual, pero no se construye
+      const armar = () => {
+        suelo(o, mx > 80 && mz > -66 ? 'pasto' : jardin(mx, mz) ? 'pasto' : 'tierra', x0, x1, z0, z1, Y0 - 0.01);
+        // Bordes contra una calzada: brocal y acera
+        for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const v = celda(i + di, j + dj);
+          if (!v) continue;
+          const enX = dj !== 0, L = enX ? x1 - x0 : z1 - z0, q = enX ? (dj < 0 ? z0 : z1) : di < 0 ? x0 : x1, ad = enX ? -dj : -di, a = v.acera ?? 0;
+          if (a) {
+            const w = Math.min(a, enX ? z1 - z0 : x1 - x0), p = [q, q + ad * w].sort((m, n) => m - n);
+            suelo(o, 'acera', ...(enX ? [x0, x1, ...p] : [...p, z0, z1]), Y0);
+          }
+          const blanco = jardin(mx, mz) && v.id !== 'terreno', tierra = v.tipo === 'tierra' && !blanco, n = Math.max(1, Math.round(L / 2.4));
+          for (let k = 0; k < n; k++) {
+            const s = (enX ? x0 : z0) + ((k + 0.5) * L) / n, l = L / n - 0.03;
+            if (tierra && r.si(0.35)) continue;
+            const alto = tierra ? 0.15 : r.entre(0.18, 0.21), t = blanco ? (r.si(0.94) ? 0xf7f5ef : 0xb8b2a4) : r.si(0.12) ? 0xe6e2d8 : tono(0xb2ab9c, r.entre(0.85, 1.05)), g = blanco ? 0.26 : 0.2, h = q + ad * (g / 2);
+            o.capas.color.caja(enX ? l : g, alto, enX ? g : l, enX ? s : h, alto / 2, enX ? h : s, t);
+            if (r.si(blanco ? 0.2 : 0.3)) mata(o, r, enX ? s : q - ad * 0.12, enX ? q - ad * 0.12 : s, r.entre(0.12, 0.3), 0);
+            if (a && r.si(0.16)) mata(o, r, enX ? s : q + ad * r.entre(0.5, a), enX ? q + ad * r.entre(0.5, a) : s, r.entre(0.12, 0.3));
+          }
         }
-        const blanco = jardin(mx, mz) && v.id !== 'terreno', tierra = v.tipo === 'tierra' && !blanco, n = Math.max(1, Math.round(L / 2.4));
-        for (let k = 0; k < n; k++) {
-          const s = (enX ? x0 : z0) + ((k + 0.5) * L) / n, l = L / n - 0.03;
-          if (tierra && r.si(0.35)) continue;
-          const alto = tierra ? 0.15 : r.entre(0.18, 0.21), t = blanco ? (r.si(0.94) ? 0xf7f5ef : 0xb8b2a4) : r.si(0.12) ? 0xe6e2d8 : tono(0xb2ab9c, r.entre(0.85, 1.05)), g = blanco ? 0.26 : 0.2, h = q + ad * (g / 2);
-          o.capas.color.caja(enX ? l : g, alto, enX ? g : l, enX ? s : h, alto / 2, enX ? h : s, t);
-          if (r.si(blanco ? 0.2 : 0.3)) mata(o, r, enX ? s : q - ad * 0.12, enX ? q - ad * 0.12 : s, r.entre(0.12, 0.3), 0);
-          if (a && r.si(0.16)) mata(o, r, enX ? s : q + ad * r.entre(0.5, a), enX ? q + ad * r.entre(0.5, a) : s, r.entre(0.12, 0.3));
-        }
-      }
+      };
+      if (abierta) o.aparte(armar); else armar();
     }
   }
 }
 
 /** Marcas, remiendos, tierra arrastrada y basura sobre las calles. */
-function detallesCalle(o, r) {
-  const plano = (w, d, x, z, c, ry = 0, y = 0.012) => { o.en(x, z); o.capas.pintura.caja(w, 0.004, d, 0, y, 0, c, { ry }); };
+const plano = (o) => (w, d, x, z, c, ry = 0, y = 0.012) => { o.en(x, z); o.capas.pintura.caja(w, 0.004, d, 0, y, 0, c, { ry }); };
+function desgaste(o, r, calzadas) {
+  const CALZADAS = calzadas, pinta = plano(o);
   for (const c of CALZADAS) {
     const w = c.x1 - c.x0, d = c.z1 - c.z0, largo = Math.max(w, d), enX = w > d;
     if (c.tipo === 'asfalto') {
-      for (let k = 0; k < largo / 13; k++) plano(r.entre(0.7, 2.2), r.entre(0.7, 2.2), r.entre(c.x0 + 2, c.x1 - 2), r.entre(c.z0 + 2, c.z1 - 2), tono(0x928d83, r.entre(0.9, 1.05)), r.entre(-0.1, 0.1), 0.004);
+      for (let k = 0; k < largo / 13; k++) pinta(r.entre(0.7, 2.2), r.entre(0.7, 2.2), r.entre(c.x0 + 2, c.x1 - 2), r.entre(c.z0 + 2, c.z1 - 2), tono(0x928d83, r.entre(0.9, 1.05)), r.entre(-0.1, 0.1), 0.004);
       if (c.id !== 'bolsa') {
         for (let k = 0; k < largo / 3; k++) { // tierra contra el brocal
           const s = r.de([0, 1]), p = r() * largo, g = r.entre(0.3, 0.9), l = r.entre(2, 7), x = enX ? c.x0 + p : s ? c.x1 - g / 2 : c.x0 + g / 2, z = enX ? (s ? c.z1 - g / 2 : c.z0 + g / 2) : c.z0 + p;
-          if (CALZADAS.every((e) => e === c || !enCalzada(e, x + (enX ? 0 : (s ? 1 : -1)), z + (enX ? (s ? 1 : -1) : 0)))) plano(enX ? l : g, enX ? g : l, x, z, tono(0xb59c76, r.entre(0.9, 1.08)), 0, 0.007);
+          if (CALZADAS.every((e) => e === c || !enCalzada(e, x + (enX ? 0 : (s ? 1 : -1)), z + (enX ? (s ? 1 : -1) : 0)))) pinta(enX ? l : g, enX ? g : l, x, z, tono(0xb59c76, r.entre(0.9, 1.08)), 0, 0.007);
         }
         for (let p = 6; p < largo - 6; p += 4) { // eje blanco, casi borrado
           const x = enX ? c.x0 + p : (c.x0 + c.x1) / 2, z = enX ? c.eje ?? (c.z0 + c.z1) / 2 : c.z0 + p;
-          if (r.si(c.id === 'avenida' ? 0.8 : 0.3) && !CALZADAS.some((e) => e !== c && enCalzada(e, x, z))) plano(enX ? 2 : 0.13, enX ? 0.13 : 2, x, z, 0xd9d5c9);
+          if (r.si(c.id === 'avenida' ? 0.8 : 0.3) && !CALZADAS.some((e) => e !== c && enCalzada(e, x, z))) pinta(enX ? 2 : 0.13, enX ? 0.13 : 2, x, z, 0xd9d5c9);
         }
       }
     } else for (let k = 0; k < largo / 3; k++) { // huellas de cauchos y grama en la tierra
@@ -267,17 +283,26 @@ function detallesCalle(o, r) {
       else o.capas.color.geo(new THREE.DodecahedronGeometry(r.entre(0.05, 0.13), 0), r.de([0xd6c8ae, 0xa8967a, 0xc9bda6]), 0, 0.03, 0);
     }
   }
+}
+
+function detallesCalle(o, r) {
+  const plano_ = plano(o);
+  desgaste(o, r, CALZADAS_BASE);
   // Rayas blancas de la bolsa: borde del estacionamiento y los rectángulos de las fotos
-  for (const [w, d, x, z, ry] of [[0.14, 17, -12.6, 5.6, 0.02], [15, 0.14, -4.8, -2.3, 0], [2.6, 1.1, -11.2, 14, 0], [2.6, 1.1, -11.2, -1.4, 0], [30, 0.12, 30, 13.2, 0], [0.12, 6, 12, 10.2, 0], [0.12, 6, 18, 10.2, 0], [0.12, 6, 24, 10.2, 0]]) plano(w, d, x, z, 0xf1efe7, ry, 0.016);
+  for (const [w, d, x, z, ry] of [[0.14, 17, -12.6, 5.6, 0.02], [15, 0.14, -4.8, -2.3, 0], [2.6, 1.1, -11.2, 14, 0], [2.6, 1.1, -11.2, -1.4, 0], [30, 0.12, 30, 13.2, 0], [0.12, 6, 12, 10.2, 0], [0.12, 6, 18, 10.2, 0], [0.12, 6, 24, 10.2, 0]]) plano_(w, d, x, z, 0xf1efe7, ry, 0.016);
   for (const [cx, cz, eje, medio] of [[-60, 20, 'x'], [-70, 27.5, 'z'], [-70, 12.5, 'z'], [50, 20, 'x'], [-70, -64.5, 'z'], [-58, -120, 'x', 6], [-12, -120, 'x', 6], [54, -120, 'x', 6]]) { // pasos peatonales gastados
     const m = medio ?? (eje === 'x' ? 3.8 : 5.6);
-    for (let k = -m; k <= m; k += 1.1) if (r.si(0.8)) plano(eje === 'x' ? 2.2 : 0.5, eje === 'x' ? 0.5 : 2.2, cx + (eje === 'x' ? 0 : k), cz + (eje === 'x' ? k : 0), tono(0xdedacf, r.entre(0.85, 1)));
+    for (let k = -m; k <= m; k += 1.1) if (r.si(0.8)) plano_(eje === 'x' ? 2.2 : 0.5, eje === 'x' ? 0.5 : 2.2, cx + (eje === 'x' ? 0 : k), cz + (eje === 'x' ? k : 0), tono(0xdedacf, r.entre(0.85, 1)));
   }
   for (let k = 0; k < 90; k++) { // papeles y hojas secas en la cuneta
     const [x, z] = r.si(0.5) ? [r.de([-63.9, -76.1]), r.entre(-110, 70)] : [r.entre(-60, 50), r.de([15.9, 24.1])];
-    plano(r.entre(0.1, 0.3), r.entre(0.08, 0.2), x + r.entre(-0.3, 0.3), z, r.de([0xf2f2ee, 0x7a5a38, 0x8a6a42, 0x5fae9a, 0xf2f2ee, 0xc9463a]), r() * 3, 0.02);
+    plano_(r.entre(0.1, 0.3), r.entre(0.08, 0.2), x + r.entre(-0.3, 0.3), z, r.de([0xf2f2ee, 0x7a5a38, 0x8a6a42, 0x5fae9a, 0xf2f2ee, 0xc9463a]), r() * 3, 0.02);
   }
-  for (const [x, z, s, m] of REDUCTORES) {
+  policiasAcostados(o, REDUCTORES_BASE);
+}
+
+function policiasAcostados(o, reductores) {
+  for (const [x, z, s, m] of reductores) {
     o.en(x, z, s === 'x' ? 0 : Math.PI / 2);
     for (let k = -m + 0.7; k < m; k += 1.4) for (const [q, h] of [[1.5, 0.05], [1.05, 0.1], [0.55, 0.16]]) o.capas.color.caja(q, h, 1.38, 0, h / 2, k, Math.round((k + m) / 1.4) % 2 ? 0xd8a927 : 0x3a3836);
   }
@@ -330,7 +355,7 @@ function casas(o, r) {
     }
   }
   // Al sur, la última hilera antes del cerro
-  F('N', 79, 118, -128, ['*'], 14);
+  const huecos = fila(o, r, 'N', 79, 118, -128, ['*'], 14, ABERTURAS); // por aquí salen ahora la avenida, el lindero y un callejón
 
   // Fachadas de los costados que dan a una esquina
   const E = (n, w, mas) => [n, w, { plano: true, ...mas }], G = 0.7;
@@ -349,6 +374,7 @@ function casas(o, r) {
     o.p('bloque', w, 2.5, d, 0, Y0 + 1.25, 0);
     o.choque(-w / 2, w / 2, -d / 2, d / 2, 2.6);
   }
+  return huecos;
 }
 
 /** Detalles puestos a mano, foto por foto. */
@@ -478,7 +504,7 @@ function cancha(o, r) {
 }
 
 // ───────────────────────── Tendido eléctrico ─────────────────────────
-function postes(o, r) {
+function postes(o, r, lineas, enCalle) {
   const cable = (a, b, flecha) => {
     let p = null;
     for (let i = 0; i <= 10; i++) {
@@ -488,8 +514,8 @@ function postes(o, r) {
     }
   };
   /** Línea de postes; `calle` es hacia dónde queda la calzada. */
-  const linea = (puntos, calle) => {
-    let previo = null;
+  const linea = (puntos, calle, desde = null) => {
+    let previo = desde;
     for (const [x, z] of puntos) {
       o.en(x, z);
       const c = o.capas.color, inc = r.entre(-0.012, 0.012), enX = calle[0] === 0, metal = r.si(0.4), h = 8.2;
@@ -520,17 +546,20 @@ function postes(o, r) {
       previo = [x, z];
     }
   };
-  const pts = (f, a, b, paso, enX) => Array.from({ length: Math.floor((b - a) / paso) + 1 }, (_, i) => (enX ? [a + i * paso, f] : [f, a + i * paso]));
-  linea(pts(-63, -108, 74, 26, false), [-1, 0]); // avenida
-  linea(pts(25.1, -56, 52, 21.5, true), [0, -1]); // calle del auto lavado
-  linea(pts(-113, -112, 56, 28, true), [0, -1]);
-  linea(pts(-66.9, -112, 100, 29, true), [0, -1]);
-  linea(pts(66.9, -112, 100, 29, true), [0, 1]);
-  linea(pts(-117, -100, 64, 27, false), [-1, 0]);
-  linea([[58.4, -44.5], [58.4, -72]], [1, 0]);
-  linea([[-15.4, -33], [-15.4, -2], [-15.4, 13.5]], [1, 0]);
-  linea([[68.7, -36], [68.7, -8], [68.7, 29.5], [68.7, 52.6]], [-1, 0]);
+  for (const l of lineas) linea(...l);
 }
+const pts = (f, a, b, paso, enX) => Array.from({ length: Math.floor((b - a) / paso) + 1 }, (_, i) => (enX ? [a + i * paso, f] : [f, a + i * paso]));
+const LINEAS_BASE = [
+  [pts(-63, -108, 74, 26, false), [-1, 0]], // avenida
+  [pts(25.1, -56, 52, 21.5, true), [0, -1]], // calle del auto lavado
+  [pts(-113, -112, 56, 28, true), [0, -1]],
+  [pts(-66.9, -112, 100, 29, true), [0, -1]],
+  [pts(66.9, -112, 100, 29, true), [0, 1]],
+  [pts(-117, -100, 64, 27, false), [-1, 0]],
+  [[[58.4, -44.5], [58.4, -72]], [1, 0]],
+  [[[-15.4, -33], [-15.4, -2], [-15.4, 13.5]], [1, 0]],
+  [[[68.7, -36], [68.7, -8], [68.7, 29.5], [68.7, 52.6]], [-1, 0]],
+];
 
 // ───────────────────────── Patio del puerto (zona restringida) ─────────────────────────
 function patioPuerto(o, r) {
@@ -706,9 +735,9 @@ function cerro(o, r) {
   const punto = (i, k) => {
     const a = a0 + (i / N) * (a1 - a0), cx = Math.cos(a), cz = Math.sin(a), [d, f] = ANILLOS[k];
     // El pie del cerro bordea el rectángulo del barrio
-    const base = Math.min(cx > 0 ? 134 / cx : cx < 0 ? -152 / cx : 1e9, cz > 0.02 ? 100 / cz : 1e9, 190), R = base + d + (k ? 5 * Math.sin(i * 0.33 + k * 0.6) : 0);
+    const base = Math.min(cx > 0 ? 134 / cx : cx < 0 ? -152 / cx : 1e9, cz > 0.02 ? (LIMITE.z1 + 7) / cz : 1e9, 300), R = base + d + (k ? 5 * Math.sin(i * 0.33 + k * 0.6) : 0);
     const borde = Math.sin(Math.min(1, Math.min(i, N - i) / 22) * (Math.PI / 2)), quebrada = Math.sin(i * 0.5 + k * 0.4) * 4.5 * f * (1 - f * 0.5) + (r() - 0.5) * 1.6 * f;
-    const pico = 34 * Math.exp(-(((a - 1.95) / 0.32) ** 2)) + 16 * Math.exp(-(((a - 0.6) / 0.3) ** 2)); // el del fondo de la avenida y el de la casa azul
+    const pico = 34 * Math.exp(-(((a - 1.85) / 0.32) ** 2)) + 16 * Math.exp(-(((a - 0.6) / 0.3) ** 2)); // el del fondo de la avenida y el de la casa azul
     return [cx * R, (cumbre(i) * f + quebrada + pico * f) * borde - (k ? 0 : 0.6), cz * R];
   };
   const M = Array.from({ length: N + 1 }, (_, i) => ANILLOS.map((_a, k) => punto(i, k)));
@@ -735,7 +764,7 @@ function cerro(o, r) {
   // Terreno plano entre la última hilera y el pie del cerro
   o.en(0, 0);
   o.capas.color.caja(330, 0.1, 130, -10, -0.02, LIMITE.z1 + 66, 0x7a6f45);
-  for (const [x, w] of [[LIMITE.x1 + 30, 60], [LIMITE.x0 - 31, 60]]) o.capas.color.caja(w, 0.1, 240, x, -0.02, -14, 0x7a6f45);
+  for (const [x, w] of [[LIMITE.x1 + 30, 60], [LIMITE.x0 - 31, 60]]) o.capas.color.caja(w, 0.1, LIMITE.z1 + 140, x, -0.02, (LIMITE.z1 - 128) / 2, 0x7a6f45);
   // Monte tupido: copas redondas de lejos
   for (let i = 0; i < 1500; i++) {
     const [x, y, z] = falda(r.entre(3, N - 3), r() < 0.4 ? r.entre(0.1, 2) : r.entre(1, 7)), t = r.entre(1.4, 3.6);
@@ -876,9 +905,10 @@ function vidaDeCalle(o, r) {
     o.choque(-0.8, 0.8, -1.9, 1.9, 0.9, true);
   }
   // Fortín Solano en su loma, vigilando la bahía
-  const F = [-46, 31, 150];
+  const F = [-46, 26, LIMITE.z1 + 60];
   o.en(F[0], F[2]);
   const P = 0xc7ae84;
+  c().geo(new THREE.CylinderGeometry(13, 22, 22, 9), 0x6f7a45, 0, F[1] - 12.4, 0, 0, 0.3); // la loma donde se apoya
   c().caja(22, 9, 16, 0, F[1] + 3, 0, P).caja(23, 0.8, 17, 0, F[1] + 7.6, 0, 0xb3966a).caja(8, 4.5, 7, 2, F[1] + 10, 0, 0xd4be96);
   for (const [a, b] of [[-11, -8], [11, -8], [11, 8], [-11, 8]]) c().cil(2.1, 2.6, 11, a, F[1] + 3.5, b, P, 8).cil(1, 1.1, 2.6, a, F[1] + 10, b, 0xd4be96, 8).cil(0, 1.25, 1, a, F[1] + 11.8, b, 0x9c7a52, 8);
   for (let k = -9; k <= 9; k += 2.2) c().caja(1.1, 1, 0.7, k, F[1] + 8.4, -8.2, P);
@@ -893,14 +923,20 @@ export function crearMapa(escena) {
 
   terreno(o, r);
   detallesCalle(o, r);
-  casas(o, r);
+  const huecos = casas(o, r);
   detalles(o, r);
   cancha(o, r);
   patioPuerto(o, r);
-  postes(o, r);
+  postes(o, r, LINEAS_BASE, (x, z) => !!calzadaBase(x, z));
   alrededores(o, r);
   vidaDeCalle(o, crearAzar(2027)); // azar aparte: lo de antes queda donde estaba
   puertoCabello(o);
+  // La ampliación, con su propio azar
+  const s = crearAzar(1230);
+  rellenarHilera(o, s, huecos);
+  desgaste(o, s, CALZADAS_SUR);
+  policiasAcostados(o, REDUCTORES_SUR);
+  barrioSur(o, s, { suelo, enCalle, postes: (l) => postes(o, s, l, enCalle), limite: LIMITE });
   o.terminar();
 
   // Límites del mundo
@@ -944,7 +980,7 @@ export function crearMapa(escena) {
     dibujarPlano(g, escala, medio) {
       const p = (v) => (v + medio) * escala;
       const rect = (a, b, c, d, color) => { g.fillStyle = color; g.fillRect(p(a), p(c), (b - a) * escala, (d - c) * escala); };
-      rect(-medio, medio, -medio, medio, '#5f6a3e');
+      rect(-medio, medio, -medio, z1 + 40, '#5f6a3e');
       rect(-medio, medio, -medio, LIMITE.z0, '#2b8c98');
       rect(-medio, medio, LIMITE.z0, -BORDE, '#e2c890');
       rect(-medio, medio, -BORDE, -MAR, '#d8c3a0');
@@ -957,6 +993,10 @@ export function crearMapa(escena) {
       rect(K.x - K.largo / 2, K.x + K.largo / 2, K.z - K.ancho / 2, K.z + K.ancho / 2, '#3d8fc0');
       rect(K.x - 2, K.x + 2, K.z - 2, K.z + 2, '#8e4a49');
       rect(Z.x - Z.mx, Z.x + Z.mx, Z.z - Z.mz, Z.z + Z.mz, '#8c3028');
+      rect(PARQUE.x0, PARQUE.x1, PARQUE.z0, PARQUE.z1, '#6f9a4a');
+      rect(-56, -14, 167.5, 187.5, '#3f8f4a');
+      rect(24, 54.5, 164.8, 190, '#2f6da8');
+      rect(REDOMA.x - REDOMA.r, REDOMA.x + REDOMA.r, REDOMA.z - REDOMA.r, REDOMA.z + REDOMA.r, '#8a5fb0');
     },
   };
 }

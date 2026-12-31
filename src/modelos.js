@@ -132,7 +132,8 @@ function direccionales(m, y, z, x) {
 }
 
 // ───────────────────────── Motos de calle / trabajo (Bera SBR, EK Xpress) ─────────────────────────
-export function motoCalle(col, estilo) {
+/** rack: color de la parrilla de carga grande; tapa: color de las tapas laterales y del guardafango. */
+export function motoCalle(col, estilo, { rack = NEGRO, tapa = col } = {}) {
   const ek = estilo === 'ek';
   const tanque = [
     [-0.13, [[0.07, 0.69], [0.1, 0.73], [0.075, 0.79], [0, 0.81]]],
@@ -167,7 +168,7 @@ export function motoCalle(col, estilo) {
           m.parche(st.k, -0.03, 0.2, [0.55, 0.65], [0.72, 0.82], 0xe9edf2, s, 0.007);
         }
         // Tapa lateral
-        m.hexa([-0.4, -0.06, 0.018], [-0.46, -0.04, 0.018], [0.52, 0.47], [0.69, 0.66], col, s * 0.115);
+        m.hexa([-0.4, -0.06, 0.018], [-0.46, -0.04, 0.018], [0.52, 0.47], [0.69, 0.66], tapa, s * 0.115);
         m.hexa([-0.38, -0.14, 0.006], [-0.41, -0.12, 0.006], [0.575, 0.54], [0.625, 0.6], ek ? 0xf4f1ea : 0x15161a, s * 0.136);
       }
       // Asiento corrido: bajo para el piloto, un poco más alto para el parrillero
@@ -178,15 +179,19 @@ export function motoCalle(col, estilo) {
         [-0.3, [[0.1, 0.69], [0.14, 0.74], [0.12, 0.795], [0, 0.81]]],
         [-0.1, [[0.08, 0.7], [0.115, 0.74], [0.09, 0.795], [0, 0.81]]],
       ], NEGRO);
-      guardafango(m, 0.3, zt, 0.37, 55, 172, 0.13, ek ? 0x1a1a1c : col, 8);
+      guardafango(m, 0.3, zt, 0.37, 55, 172, 0.13, ek ? 0x1a1a1c : tapa, 8);
       // Parrilla trasera
       const y = ek ? 0.86 : 0.85, zf = zt - (ek ? 0.42 : 0.3);
       for (const s of [-1, 1]) {
-        m.tubo([s * 0.15, y - 0.06, -0.42], [s * 0.15, y, -0.7], 0.013, 0.013, NEGRO, 6).tubo([s * 0.15, y, -0.7], [s * 0.11, y + 0.02, zf], 0.013, 0.013, NEGRO, 6);
+        m.tubo([s * 0.15, y - 0.06, -0.42], [s * 0.15, y, -0.7], 0.013, 0.013, rack, 6).tubo([s * 0.15, y, -0.7], [s * 0.11, y + 0.02, zf], 0.013, 0.013, rack, 6);
         m.tubo([s * 0.14, y - 0.01, zf + 0.12], [s * 0.1, 0.66, -0.56], 0.011, 0.011, NEGRO, 6);
         m.tubo([s * 0.05, y + 0.005, -0.74], [s * 0.05, y + 0.02, zf], 0.01, 0.01, NEGRO, 5);
       }
-      for (const z of [-0.76, (zf - 0.76) / 2, zf]) m.tubo([-0.13, y + 0.01, z], [0.13, y + 0.01, z], 0.012, 0.012, NEGRO, 6);
+      for (const z of [-0.76, (zf - 0.76) / 2, zf]) m.tubo([-0.13, y + 0.01, z], [0.13, y + 0.01, z], 0.012, 0.012, rack, 6);
+      if (rack !== NEGRO) { // la parrilla de reparto: más ancha, con su plancha
+        for (const s of [-1, 1]) m.tubo([s * 0.17, y + 0.03, -0.58], [s * 0.17, y + 0.05, zf - 0.1], 0.014, 0.014, rack, 6);
+        for (let k = 0; k < 5; k++) m.barra([-0.17, y + 0.04, -0.6 + (k * (zf + 0.5)) / 4], [0.17, y + 0.04, -0.6 + (k * (zf + 0.5)) / 4], 0.018, rack);
+      }
       // Cola: stop, portaplaca y placa
       m.caja(0.13, 0.085, 0.07, 0, 0.74, zt - 0.17, ROJO).caja(0.13, 0.03, 0.072, 0, 0.7, zt - 0.17, 0xe9e4d2);
       m.barra([0, 0.7, zt - 0.14], [0, 0.44, zt - 0.36], 0.05, NEGRO).caja(0.18, 0.12, 0.012, 0, 0.53, zt - 0.34, 0xe9e4d2, { rx: 0.65 });

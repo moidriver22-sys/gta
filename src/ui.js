@@ -22,6 +22,7 @@ const BOTONES = [
   ['C', 'KeyC', 'Agachar', 'pie', 'agachado'], ['V', 'KeyV', 'Saludar', 'pie'], ['T', 'KeyT', 'Hora', ''], ['Z', 'KeyZ', 'Ratón', '', 'raton'],
 ];
 const MEDIO = 160; // medio lado del plano, en metros
+const SUR = 250; // hasta dónde llega el plano hacia el sur
 const ESCALA = 3; // px por metro del plano guardado
 
 export class UI {
@@ -92,7 +93,8 @@ export class UI {
     });
     this.g = q('.mini').getContext('2d');
     this.plano = document.createElement('canvas');
-    this.plano.width = this.plano.height = MEDIO * 2 * ESCALA;
+    this.plano.width = MEDIO * 2 * ESCALA;
+    this.plano.height = (MEDIO + SUR) * ESCALA;
     mapa.dibujarPlano(this.plano.getContext('2d'), ESCALA, MEDIO);
     this.memo = {};
     this.cadaMapa = 2; // cada cuántos cuadros se redibuja el minimapa

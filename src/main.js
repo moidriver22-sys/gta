@@ -232,7 +232,7 @@ const mundoAfuera = Object.create(mundo, { jugador: { value: afuera } });
 const visible = () => (jugador.adentro ? afuera : jugador);
 
 // ───────── Subir y bajar ─────────
-const ELLA = (v) => v.esMoto || /^(Buseta|Encava|Patrulla|Pick-up|Silverado|Hilux|Cheyenne)/.test(v.nombre);
+const ELLA = (v) => v.esMoto || /^(Buseta|Encava|Patrulla|Pick-up|Silverado|Hilux|Cheyenne|Grand|Terios|Hiace)/.test(v.nombre);
 function montarse(v) {
   const conChofer = v.conductor === 'npc';
   const { x, z } = v.pos;

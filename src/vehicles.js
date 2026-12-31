@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Malla, MAT, clamp, damp, fundirPiezas, letrero, soloVisible } from './utils.js';
 import { detras } from './vista.js';
 import { motoCalle, motoAlta, carroAveo, carroCorolla, autobus, camionAseo, bicicleta, NEGRO } from './modelos.js';
-import { pickup, buseta, camionReparto } from './camionetas.js';
+import { pickup, buseta, camionReparto, suv, van, carroViejo } from './camionetas.js';
 import { alturaSuelo, superficieEn } from './map.js';
 import { ZULIA } from './lugares.js';
 
@@ -14,10 +14,11 @@ export const CATALOGO = {
     tipo: 'moto',
     variantes: [
       { nombre: 'Bera SBR', color: 0xc4261d }, { nombre: 'Bera SBR', color: 0x1f4fc4 }, { nombre: 'Empire 150', color: 0x2c2f34 },
+      { nombre: 'Bera BRF 150', color: 0x1c1d20, rack: 0x8d9296, tapa: 0x5d6166 }, { nombre: 'Bera SBR', color: 0x1f5fc0, rack: 0x9aa0a4 },
     ],
     vmax: 29, acel: 14, freno: 24, giro: 2.9, agarre: 7.5, derrape: 1.7, masa: 150, radio: 0.42, largo: 1.95, susp: 0.35,
     asiento: [0.79, -0.26], motor: 'calle', marchas: 5,
-    armar: (col) => motoCalle(col, 'bera'),
+    armar: (col, v) => motoCalle(col, 'bera', v),
   },
 
   ek: {
@@ -188,6 +189,29 @@ export const CATALOGO = {
       );
       return p;
     },
+  },
+
+  // ───── Las que salen en los videos del barrio ─────
+  suv: {
+    tipo: 'carro',
+    variantes: [{ nombre: 'Grand Vitara', color: 0x5f1a24 }, { nombre: 'Grand Vitara', color: 0x1b1c1f }, { nombre: 'Terios', color: 0xb9bdc0 }],
+    vmax: 31, acel: 11, freno: 24, giro: 2.0, agarre: 5.7, derrape: 1.15, masa: 1550, radio: 0.9, largo: 4.2, susp: 0.65, alto: 1.8,
+    asiento: [0.55, 0.05], motor: 'carro', marchas: 5,
+    armar: (col) => suv(col),
+  },
+  van: {
+    tipo: 'carro',
+    variantes: [{ nombre: 'Hiace', color: 0x17181b }, { nombre: 'Hiace', color: 0xeceae3 }],
+    vmax: 27, acel: 9, freno: 20, giro: 1.9, agarre: 5.6, derrape: 1.4, masa: 1900, radio: 0.92, largo: 4.75, susp: 0.6, alto: 2.05,
+    asiento: [0.6, 0.7], motor: 'diesel', marchas: 5,
+    armar: (col) => van(col),
+  },
+  lanos: {
+    tipo: 'carro',
+    variantes: [{ nombre: 'Lanos', color: 0xefeee8 }, { nombre: 'Lanos', color: 0x1f4a34 }, { nombre: 'Fiat Uno', color: 0x8b8f94, corto: true }],
+    vmax: 29, acel: 10, freno: 23, giro: 2.15, agarre: 5.7, derrape: 1.2, masa: 1000, radio: 0.85, largo: 4.1, susp: 0.4,
+    asiento: [0.36, 0], motor: 'carro', marchas: 5,
+    armar: (col, v) => carroViejo(col, v?.corto),
   },
 };
 
@@ -632,6 +656,10 @@ export function estacionar(vehiculos) {
   ];
   puestos.push(['reparto', -65.3, 64, Math.PI, 0], ['pickup', -100, -75, -E, 1], ['pickup', 100, -125.2, E, 0], ['buseta', -14, -125.2, -E, 0], ['pickup', 20, -69, E, 2], ['reparto', 40, -114.9, E, 2],
     ...ZULIA.patrullas.map(([m, x, z]) => [m, x, z, E, 0]));
+  // Los de los videos: motos frente a ERRELUZ y la cauchera, carros bajo las cocheras y en las orillas
+  puestos.push(['bera', -52, 145.2, 0.3, 3], ['bera', -50.6, 145.4, 0.5, 4], ['ek', -49.2, 145.1, 0.2, 1], ['lanos', 11.2, 143, 0, 2], ['bera', 25.2, 142.6, -0.7, 3],
+    ['suv', -65, 118, Math.PI, 0], ['lanos', -65, 176, Math.PI, 0], ['suv', 58.6, 116, 0, 1], ['van', 58.6, 180, 0, 0], ['pickup', -20, 212.8, E, 0], ['lanos', 36, 206.8, -E, 1],
+    ['bera', 27.4, 222.8, 2, 4], ['klr', -12, 222.4, 0.8, 0], ['buseta', -30, 159.4, E, 1], ['corolla', 40, 159.6, E, 0], ['aveo', 96, 142.4, E, 2]);
   const lista = puestos.map((p) => vehiculos.crear(...p));
   const propia = vehiculos.crear('bera', 6.5, 8.6, E, 0);
   propia.robado = true; // la moto del jugador: montarse no es delito

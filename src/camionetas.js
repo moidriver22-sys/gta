@@ -69,3 +69,59 @@ export function camionReparto(col) {
   for (const s of [-1, 1]) p.g.add(cartel('DISTRIBUIDORA EL PUERTO', 3.1, 0.42, { fondo: null, tinta: '#1f4fa8' }, s * 1.04, 1.85, -1.12, (s * PI) / 2));
   return p;
 }
+
+/** Camioneta cerrada (SUV): alta, con parrilla de techo y el caucho de repuesto atrás. */
+export function suv(col) {
+  const q = (k, y) => [[0.8 * k, 0.4], [0.87 * k, 0.58], [0.88 * k, 0.9], [0.82 * k, y - 0.05], [0.6 * k, y], [0, y + 0.02]];
+  return armarCarro({
+    eje: 2.6, r: 0.36, via: 0.74, rin: CROMO, brazos: 5, color: tono(col, 0.75),
+    carroceria(m) {
+      m.loft([[-2.05, q(0.95, 1.04)], [-1.9, q(1, 1.08)], [0.9, q(1, 1.08)], [1.75, q(0.98, 1.02)], [2.05, q(0.9, 0.94)]], col);
+      cabina(m, col, [-1.95, 1.0], [-1.72, 0.32], 0.82, 0.68, 1.07, 1.66, -0.35, VIDRIO, col);
+      for (const s of [-1, 1]) {
+        m.barra([s * 0.56, 1.78, -1.55], [s * 0.56, 1.78, 0.15], 0.045, GRIS).caja(0.03, 0.16, 3.7, s * 0.875, 0.48, 0, GRIS); // rieles y faldón
+        m.barra([s * 0.8, 1.08, -0.95], [s * 0.69, 1.66, -0.93], 0.07, col);
+        for (const z of [0.85, -0.25, -1.1]) m.caja(0.012, 0.42, 0.014, s * 0.882, 0.82, z, tono(col, 0.45));
+      }
+      for (const z of [-1.3, -0.1]) m.barra([-0.56, 1.8, z], [0.56, 1.8, z], 0.035, GRIS);
+      m.cil(0.33, 0.33, 0.2, 0.1, 0.98, -2.12, 0x18171a, 14, PI / 2).cil(0.2, 0.2, 0.22, 0.1, 0.98, -2.13, col, 12, PI / 2); // repuesto
+      m.caja(1.6, 0.2, 0.14, 0, 0.48, 2.06, GRIS).caja(1.6, 0.18, 0.12, 0, 0.5, -2.06, GRIS).caja(0.82, 0.18, 0.05, 0, 0.78, 2.03, NEGRO).caja(0.86, 0.035, 0.06, 0, 0.8, 2.04, CROMO).caja(0.34, 0.11, 0.02, 0, 0.5, 2.14, 0xe9e4d2);
+    },
+    luces(l) { for (const s of [-1, 1]) l.caja(0.28, 0.17, 0.06, s * 0.6, 0.79, 2.02, 0xe8eef0).caja(0.07, 0.15, 0.06, s * 0.77, 0.79, 1.97, AMBAR).caja(0.11, 0.42, 0.05, s * 0.76, 1.0, -2.05, ROJO); },
+  });
+}
+
+/** Van de carga y pasajeros, de trompa corta. */
+export function van(col) {
+  const q = (k, y) => [[0.8 * k, 0.32], [0.87 * k, 0.5], [0.88 * k, 1.05], [0.8 * k, y - 0.16], [0.62 * k, y], [0, y + 0.05]];
+  return armarCarro({
+    eje: 2.75, r: 0.34, via: 0.74, rin: 0xb9bcc0, brazos: 6, color: tono(col, 0.8),
+    carroceria(m) {
+      m.loft([[-2.35, q(0.97, 1.92)], [-2.2, q(1, 1.98)], [1.1, q(1, 1.98)], [1.45, q(0.98, 1.88)]], col);
+      m.loft([[1.4, [[0.79, 0.32], [0.86, 0.5], [0.86, 1.02], [0.76, 1.14], [0.5, 1.17], [0, 1.18]]], [2.3, [[0.72, 0.34], [0.8, 0.5], [0.78, 0.84], [0.68, 0.95], [0.45, 0.98], [0, 0.99]]]], col);
+      m.hexa([1.4, 2.0, 0.76], [1.3, 1.44, 0.64], 1.08, 1.84, VIDRIO); // parabrisas
+      for (const s of [-1, 1]) {
+        for (const [z, w] of [[0.85, 0.85], [-0.3, 1.2], [-1.6, 1.15]]) m.caja(0.05, 0.5, w, s * 0.83, 1.42, z, VIDRIO, { rz: s * 0.13 });
+        m.caja(0.014, 0.03, 2.5, s * 0.885, 1.02, -0.9, GRIS).caja(0.05, 0.22, 0.13, s * 0.98, 1.28, 1.45, NEGRO); // riel de la puerta y retrovisor
+      }
+      m.caja(1.25, 0.5, 0.05, 0, 1.45, -2.35, VIDRIO).caja(1.62, 0.2, 0.12, 0, 0.44, 2.3, GRIS).caja(1.62, 0.18, 0.1, 0, 0.44, -2.36, GRIS).caja(0.8, 0.12, 0.05, 0, 0.72, 2.31, NEGRO).caja(0.34, 0.11, 0.02, 0, 0.48, 2.37, 0xe9e4d2);
+    },
+    luces(l) { for (const s of [-1, 1]) l.caja(0.3, 0.17, 0.06, s * 0.57, 0.76, 2.29, 0xe8eef0).caja(0.1, 0.4, 0.05, s * 0.76, 0.98, -2.34, ROJO); },
+  });
+}
+
+/** Carro viejo cuadrado: sedán, o de dos volúmenes con `cola` corta. */
+export function carroViejo(col, corto = false) {
+  const zb = corto ? -1.72 : -2.08, q = (k, y) => [[0.74 * k, 0.24], [0.81 * k, 0.42], [0.82 * k, 0.72], [0.76 * k, y - 0.05], [0.6 * k, y], [0, y + 0.02]];
+  return armarCarro({
+    eje: 2.42, r: 0.3, via: 0.7, rin: 0xaeb2b5, brazos: 7, color: col,
+    carroceria(m) {
+      m.loft([[zb, q(0.95, 0.9)], [zb + 0.15, q(1, 0.95)], [0.85, q(1, 0.92)], [1.65, q(0.97, 0.84)], [2.0, q(0.88, 0.74)]], col);
+      cabina(m, col, corto ? [-1.62, 0.95] : [-1.4, 0.95], corto ? [-1.3, 0.15] : [-0.92, 0.15], 0.75, 0.58, 0.91, 1.4, -0.3, VIDRIO, NEGRO);
+      for (const s of [-1, 1]) { m.caja(0.02, 0.07, 3.1, s * 0.822, 0.56, 0, GRIS); for (const z of [0.72, -0.3, -1.05]) m.caja(0.012, 0.4, 0.014, s * 0.822, 0.66, z, tono(col, 0.45)); }
+      m.caja(1.5, 0.17, 0.12, 0, 0.4, 2.0, GRIS).caja(1.5, 0.17, 0.12, 0, 0.42, zb - 0.02, GRIS).caja(0.72, 0.12, 0.05, 0, 0.62, 2.0, NEGRO);
+      for (const z of [2.07, zb - 0.09]) m.caja(0.34, 0.11, 0.015, 0, 0.42, z, 0xe9e4d2);
+    },
+    luces(l) { for (const s of [-1, 1]) l.caja(0.28, 0.13, 0.05, s * 0.54, 0.62, 1.99, 0xe8eef0).caja(0.24, 0.17, 0.05, s * 0.57, 0.72, zb, ROJO); },
+  });
+}

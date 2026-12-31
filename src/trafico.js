@@ -1,9 +1,10 @@
 import { crearAzar, clamp, angulo } from './utils.js';
+import { CATALOGO } from './vehicles.js';
 import { NODOS, ANGOSTOS, REDUCTORES, superficieEn } from './map.js';
 import { vecino, oficial, CAMISAS } from './characters.js';
 
 const CARRIL = 2.5;
-const COMUNES = ['aveo', 'pickup', 'corolla', 'bera', 'buseta', 'ek', 'aveo', 'reparto', 'klr', 'corolla', 'pickup'];
+const COMUNES = ['aveo', 'pickup', 'corolla', 'bera', 'buseta', 'ek', 'aveo', 'reparto', 'klr', 'corolla', 'pickup', 'suv', 'bera', 'van', 'lanos'];
 const ESQUINAS = Object.values(NODOS).filter((n) => n.vecinos.some((v) => !ANGOSTOS.has(n.id + v)));
 
 /** Dirección hacia un punto: escribe gas/giro en el vehículo. Compartida por tráfico y policía. */
@@ -36,7 +37,7 @@ export class Trafico {
       const a = r.de(esquinas), b = r.de(this._salidas(a, red));
       const [x, z, rumbo] = this._carril(a, b, r.entre(0.35, 0.65));
       if (Math.hypot(x - lejosDe.x, z - lejosDe.z) < min || !this.vehiculos.libre(x, z, 7)) continue;
-      const v = this.vehiculos.crear(modelo, x, z, rumbo, Math.floor(r() * 4)), bici = modelo === 'bici';
+      const v = this.vehiculos.crear(modelo, x, z, rumbo, Math.floor(r() * CATALOGO[modelo].variantes.length)), bici = modelo === 'bici';
       const ley = modelo.startsWith('patrull') || modelo === 'motopoli';
       v.conductor = ley ? 'policia' : 'npc';
       if (v.esMoto) v.sentar(ley ? oficial(r, true) : vecino(r, { casco: r.si(0.4) ? r.de(CAMISAS) : null, falda: false }));
@@ -135,6 +136,7 @@ export class Trafico {
   actualizar(dtCuadro, mundo) {
     const { jugador, npcs, policia, armas } = mundo;
     this.cuadro = (this.cuadro ?? 0) + 1;
+    if (this.cuadro % 120 === 0) this.acercar(jugador.pos);
     const F = this.f ??= { x: 0, z: 0, s: 0, k: 0, ve: 0, hueco: 0, quien: null };
     for (const t of this.lista) {
       const { v } = t, c = v.ctrl, lejos = Math.abs(v.pos.x - jugador.pos.x) + Math.abs(v.pos.z - jugador.pos.z);
@@ -228,11 +230,18 @@ export class Trafico {
     }
   }
 
-  _otraCalle(t, foco) {
+  /** El barrio es largo: el particular que quedó muy lejos sale por una calle más cercana, siempre donde no se le ve aparecer. */
+  acercar(foco) {
+    const t = this.lista.find((o) => !o.red && !o.ley && COMUNES.includes(o.v.modelo) && Math.hypot(o.v.pos.x - foco.x, o.v.pos.z - foco.z) > 185);
+    if (t) this._otraCalle(t, foco, 100, 170);
+  }
+
+  _otraCalle(t, foco, min = 60, max = Infinity) {
     const { v } = t;
     for (let q = 0; q < 20; q++) {
       const a = this.r.de(t.red ? ESQUINAS.filter((n) => t.red.includes(n.id)) : ESQUINAS), b = this.r.de(this._salidas(a, t.red)), [x, z, h] = this._carril(a, b, 0.5);
-      if (Math.hypot(x - foco.x, z - foco.z) < 60 || !this.vehiculos.libre(x, z, 7)) continue;
+      const d = Math.hypot(x - foco.x, z - foco.z);
+      if (d < min || d > max || !this.vehiculos.libre(x, z, 7)) continue;
       Object.assign(t, { a, b, atasco: 0, espera: 0, trancas: 0, reversa: 0, abre: 0 });
       v.pos.set(x, 0, z);
       v.vel.set(0, 0, 0);
